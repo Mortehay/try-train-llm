@@ -1,0 +1,18 @@
+name: video-stream-analyzer
+
+services:
+  vision-analyzer:
+    build:
+      context: ..
+      dockerfile: compose/Dockerfile
+    image: antigravity-vision-analyzer:latest
+    container_name: antigravity_vision_pipeline
+    network_mode: "host"
+    volumes:
+      - ../workspace/frames:/app/workspace/frames
+      - ../scripts:/app/scripts
+    devices:
+      - "/dev/video0:/dev/video0"
+    user: "${UID}:${GID}"
+    environment:
+      - DISPLAY=${DISPLAY}

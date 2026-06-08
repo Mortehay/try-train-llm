@@ -1,0 +1,7 @@
+[project]
+name = "video-stream-analyzer"
+version = "0.1.0"
+dependencies = [
+    "opencv-python",
+    "requests"
+]
