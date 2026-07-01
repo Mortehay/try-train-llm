@@ -8,7 +8,7 @@ ARDUINO_URL ?= http://192.168.4.1:80/stream
 export UID := $(shell id -u)
 export GID := $(shell id -g)
 
-.PHONY: help build run-laptop run-external shell clean build-recognizer enroll enroll-webcam serve test
+.PHONY: help build run-laptop run-external shell clean build-recognizer enroll enroll-webcam eval serve test
 
 help:
 	@echo "Video Stream Analyzer Management Utilities:"
@@ -21,6 +21,7 @@ help:
 	@echo "  make build-recognizer Build the recognizer/enroll image"
 	@echo "  make enroll           Enroll from images in ./workspace/enroll (Slice 0)"
 	@echo "  make enroll-webcam    Enroll by capturing ~30 live webcam frames (Slice 0)"
+	@echo "  make eval             Calibrate the match threshold from held-out frames (Slice 2)"
 	@echo "  make serve            Run the recognizer service on :8950 (Slice 1)"
 	@echo "  make test             Run the unit tests (no camera/model needed)"
 
@@ -55,6 +56,9 @@ enroll-webcam: build-recognizer
 	@mkdir -p ./models
 	docker compose -f compose/docker-compose.yml run --rm enroll \
 		python -m enroll --source webcam --num-frames 30
+
+eval: build-recognizer
+	docker compose -f compose/docker-compose.yml run --rm eval
 
 serve: build-recognizer
 	docker compose -f compose/docker-compose.yml up recognizer

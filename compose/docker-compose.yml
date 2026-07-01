@@ -66,3 +66,19 @@ services:
       - MODELS_DIR=/app/models
       - HOME=/app/models            # writable; avoids ~/.insightface at filesystem root
     command: ["python", "-m", "enroll", "--source", "dir", "--input-dir", "/app/workspace/enroll"]
+
+  # Slice 2 — threshold calibration (one-shot, no camera). Run: `make eval`.
+  eval:
+    image: recognize-me:latest
+    build:
+      context: ..
+      dockerfile: compose/recognizer.Dockerfile
+    profiles: ["tools"]
+    volumes:
+      - ../models:/app/models
+    user: "${UID}:${GID}"
+    environment:
+      - MODELS_DIR=/app/models
+      - HOME=/app/models
+      - ARTIFACT_VERSION=${ARTIFACT_VERSION:-me-v1}
+    command: ["python", "-m", "eval"]
