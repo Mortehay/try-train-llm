@@ -5,8 +5,8 @@ services:
     build:
       context: ..
       dockerfile: compose/Dockerfile
-    image: antigravity-vision-analyzer:latest
-    container_name: antigravity_vision_pipeline
+    image: video-stream-analyzer:latest
+    container_name: video_stream_analyzer
     network_mode: "host"
     volumes:
       - ../workspace/frames:/app/workspace/frames
@@ -14,5 +14,55 @@ services:
     devices:
       - "/dev/video0:/dev/video0"
     user: "${UID}:${GID}"
+    # /dev/video0 is owned by group `video` (gid 44); add it so the non-root
+    # ${UID}:${GID} user can open the camera. Without this, capture fails with
+    # "can't open camera by index" even though host ACLs grant the host user.
+    group_add:
+      - video
     environment:
       - DISPLAY=${DISPLAY}
+
+  # Slice 1 — online recognizer service (loads the enrolled artifact, serves /predict).
+  recognizer:
+    build:
+      context: ..
+      dockerfile: compose/recognizer.Dockerfile
+    image: recognize-me:latest
+    container_name: recognizer
+    network_mode: "host"          # exposes :8950 on localhost and shares the camera
+    volumes:
+      - ../models:/app/models
+      - ../workspace:/app/workspace
+    devices:
+      - "/dev/video0:/dev/video0"
+    user: "${UID}:${GID}"
+    group_add:
+      - video
+    environment:
+      - MODELS_DIR=/app/models
+      - HOME=/app/models            # writable; avoids ~/.insightface at filesystem root
+      - ARTIFACT_VERSION=${ARTIFACT_VERSION:-me-v1}
+      - CAPTURE_FPS=${CAPTURE_FPS:-2}
+      - PORT=8950
+
+  # Slice 0 — enroll job (one-shot). Run: `make enroll` / `docker compose run --rm enroll`.
+  # Shares the recognizer image; only started on demand (profile), never by `up`.
+  enroll:
+    image: recognize-me:latest
+    build:
+      context: ..
+      dockerfile: compose/recognizer.Dockerfile
+    profiles: ["tools"]
+    network_mode: "host"
+    volumes:
+      - ../models:/app/models
+      - ../workspace:/app/workspace
+    devices:
+      - "/dev/video0:/dev/video0"
+    user: "${UID}:${GID}"
+    group_add:
+      - video
+    environment:
+      - MODELS_DIR=/app/models
+      - HOME=/app/models            # writable; avoids ~/.insightface at filesystem root
+    command: ["python", "-m", "enroll", "--source", "dir", "--input-dir", "/app/workspace/enroll"]

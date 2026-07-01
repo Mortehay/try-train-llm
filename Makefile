@@ -8,15 +8,21 @@ ARDUINO_URL ?= http://192.168.4.1:80/stream
 export UID := $(shell id -u)
 export GID := $(shell id -g)
 
-.PHONY: help build run-laptop run-external shell clean
+.PHONY: help build run-laptop run-external shell clean build-recognizer enroll enroll-webcam serve test
 
 help:
-	@echo "Antigravity Vision Pipeline Management Utilities:"
-	@echo "  make build          Build the uv-accelerated Docker container image"
-	@echo "  make run-laptop     Capture video frames using the laptop webcam (/dev/video0)"
-	@echo "  make run-external   Capture frames from an external Arduino/ESP32 URL stream"
-	@echo "  make shell          Access the container shell interactively"
-	@echo "  make clean          Clear all captured JPEG frames from the local workspace"
+	@echo "Video Stream Analyzer Management Utilities:"
+	@echo "  make build            Build the uv-accelerated capture image"
+	@echo "  make run-laptop       Capture frames using the laptop webcam (/dev/video0)"
+	@echo "  make run-external     Capture frames from an external Arduino/ESP32 URL stream"
+	@echo "  make shell            Access the capture container shell interactively"
+	@echo "  make clean            Clear all captured JPEG frames from the local workspace"
+	@echo "  --- recognize-me pipeline ---"
+	@echo "  make build-recognizer Build the recognizer/enroll image"
+	@echo "  make enroll           Enroll from images in ./workspace/enroll (Slice 0)"
+	@echo "  make enroll-webcam    Enroll by capturing ~30 live webcam frames (Slice 0)"
+	@echo "  make serve            Run the recognizer service on :8950 (Slice 1)"
+	@echo "  make test             Run the unit tests (no camera/model needed)"
 
 build:
 	docker compose -f compose/docker-compose.yml build
@@ -35,3 +41,24 @@ shell:
 clean:
 	@echo "Removing captured assets from $(OUTPUT_DIR)..."
 	rm -rf $(OUTPUT_DIR)/*.jpg
+
+# --- recognize-me pipeline ---
+
+build-recognizer:
+	docker compose -f compose/docker-compose.yml build recognizer
+
+enroll: build-recognizer
+	@mkdir -p ./workspace/enroll ./models
+	docker compose -f compose/docker-compose.yml run --rm enroll
+
+enroll-webcam: build-recognizer
+	@mkdir -p ./models
+	docker compose -f compose/docker-compose.yml run --rm enroll \
+		python -m enroll --source webcam --num-frames 30
+
+serve: build-recognizer
+	docker compose -f compose/docker-compose.yml up recognizer
+
+# Runs the pure-logic + API tests in an ephemeral uv env (no heavy deps).
+test:
+	uv run --with pytest --with httpx --with fastapi --with numpy pytest -q

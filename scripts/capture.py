@@ -3,10 +3,9 @@ import cv2
 import time
 import os
 import argparse
-import requests
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Antigravity Vision Stream Ingestion Engine")
+    parser = argparse.ArgumentParser(description="Video Stream Analyzer frame ingestion engine")
     parser.add_argument("--source", type=str, default="laptop", choices=["laptop", "external"], help="Camera source type")
     parser.add_argument("--url", type=str, default="", help="HTTP URL for external Arduino/ESP32 MJPEG stream")
     parser.add_argument("--duration", type=int, default=5, help="Duration of stream capture in seconds")
@@ -23,7 +22,7 @@ def main():
     last_frame_time = start_time
     frame_count = 0
     
-    print(f"[*] Antigravity initializing {args.source} capture pipeline...")
+    print(f"[*] Initializing {args.source} capture pipeline...")
     
     if args.source == "laptop":
         # Native Linux Video4Linux backend on Ubuntu

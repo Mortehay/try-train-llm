@@ -1,7 +1,19 @@
 [project]
 name = "video-stream-analyzer"
 version = "0.1.0"
+requires-python = ">=3.12"
 dependencies = [
     "opencv-python",
-    "requests"
+    "numpy",
+    "insightface",
+    "onnxruntime",
+    "fastapi",
+    "uvicorn[standard]",
 ]
+
+[project.optional-dependencies]
+dev = ["pytest", "httpx"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]

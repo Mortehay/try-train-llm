@@ -2,7 +2,7 @@
 FROM ghcr.io/astral-sh/uv:0.6.0 AS uv_bin
 
 # Standard clean python slim image for runtime
-FROM python:3.11-slim
+FROM python:3.12-slim
 
 # Install system dependencies for headless OpenCV
 RUN apt-get update && apt-get install -y --no-install-recommends \
