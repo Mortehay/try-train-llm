@@ -9,6 +9,9 @@ models/
 # Test cache
 .pytest_cache/
 
+# Superpowers brainstorming companion
+.superpowers/
+
 # Python
 __pycache__/
 *.py[cod]
