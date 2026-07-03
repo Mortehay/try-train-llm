@@ -23,9 +23,11 @@ class Recognizer:
         self.threshold = threshold
         self._lock = threading.Lock()
         self._latest: Optional[Prediction] = None
+        self._description: Optional[str] = None
         self.frames_processed = 0
         self.me_detections = 0
         self.no_face_frames = 0
+        self.describe_count = 0
 
     def process_frame(self, frame: np.ndarray) -> Prediction:
         emb = self.embedder.embed(frame)
@@ -44,11 +46,23 @@ class Recognizer:
         with self._lock:
             return self._latest
 
+    def set_description(self, text: str) -> None:
+        with self._lock:
+            self._description = text
+            self.describe_count += 1
+
+    @property
+    def description(self) -> Optional[str]:
+        with self._lock:
+            return self._description
+
     def status(self) -> dict:
-        pred = self.latest
+        with self._lock:
+            pred = self._latest
+            description = self._description
         if pred is None:
             return {"ready": False, "message": "no frame processed yet"}
-        return {"ready": True, **asdict(pred)}
+        return {"ready": True, **asdict(pred), "description": description}
 
     def metrics(self) -> dict:
         with self._lock:
@@ -56,5 +70,6 @@ class Recognizer:
                 "frames_processed": self.frames_processed,
                 "me_detections": self.me_detections,
                 "no_face_frames": self.no_face_frames,
+                "describe_count": self.describe_count,
                 "threshold": self.threshold,
             }

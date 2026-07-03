@@ -23,6 +23,13 @@ def _float(name: str, default: float) -> float:
         return default
 
 
+def _bool(name: str, default: bool) -> bool:
+    val = os.environ.get(name)
+    if val is None:
+        return default
+    return val.strip().lower() in {"1", "true", "yes", "on"}
+
+
 @dataclass(frozen=True)
 class Config:
     # Model / matching
@@ -42,6 +49,13 @@ class Config:
     # Serving
     host: str = os.environ.get("HOST", "0.0.0.0")
     port: int = _int("PORT", 8950)
+
+    # VLM "describe" stage (Slice 3). Event-driven: fires on a "me" detection,
+    # at most once per describe_interval seconds, and never blocks the capture loop.
+    vlm_enabled: bool = _bool("VLM_ENABLED", False)
+    vlm_url: str = os.environ.get("VLM_URL", "http://localhost:8951/describe")
+    vlm_port: int = _int("VLM_PORT", 8951)
+    describe_interval: float = _float("DESCRIBE_INTERVAL", 10.0)
 
 
 def load_config() -> Config:

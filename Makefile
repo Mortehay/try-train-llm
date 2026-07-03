@@ -8,7 +8,7 @@ ARDUINO_URL ?= http://192.168.4.1:80/stream
 export UID := $(shell id -u)
 export GID := $(shell id -g)
 
-.PHONY: help build run-laptop run-external shell clean build-recognizer enroll enroll-webcam eval serve test
+.PHONY: help build run-laptop run-external shell clean build-recognizer build-vlm enroll enroll-webcam eval serve serve-all test
 
 help:
 	@echo "Video Stream Analyzer Management Utilities:"
@@ -23,6 +23,7 @@ help:
 	@echo "  make enroll-webcam    Enroll by capturing ~30 live webcam frames (Slice 0)"
 	@echo "  make eval             Calibrate the match threshold from held-out frames (Slice 2)"
 	@echo "  make serve            Run the recognizer service on :8950 (Slice 1)"
+	@echo "  make serve-all        Run recognizer + local SmolVLM describe service (Slice 3)"
 	@echo "  make test             Run the unit tests (no camera/model needed)"
 
 build:
@@ -62,6 +63,14 @@ eval: build-recognizer
 
 serve: build-recognizer
 	docker compose -f compose/docker-compose.yml up recognizer
+
+build-vlm:
+	docker compose -f compose/docker-compose.yml build vlm
+
+# Recognizer + local SmolVLM; VLM_ENABLED=1 makes the recognizer call the vlm
+# service on each debounced "me" detection.
+serve-all: build-recognizer build-vlm
+	VLM_ENABLED=1 docker compose -f compose/docker-compose.yml up recognizer vlm
 
 # Runs the pure-logic + API tests in an ephemeral uv env (no heavy deps).
 test:

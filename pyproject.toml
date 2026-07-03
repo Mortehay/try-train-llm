@@ -9,10 +9,14 @@ dependencies = [
     "onnxruntime",
     "fastapi",
     "uvicorn[standard]",
+    "httpx",
+    "python-multipart",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "httpx"]
+# Installed only in the vlm container (heavy: torch + transformers).
+vlm = ["torch", "transformers", "pillow", "accelerate"]
+dev = ["pytest"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "tests"]

@@ -44,6 +44,9 @@ services:
       - ARTIFACT_VERSION=${ARTIFACT_VERSION:-me-v1}
       - CAPTURE_FPS=${CAPTURE_FPS:-2}
       - PORT=8950
+      - VLM_ENABLED=${VLM_ENABLED:-0}          # set 1 to call the vlm service on "me"
+      - VLM_URL=http://localhost:8951/describe
+      - DESCRIBE_INTERVAL=${DESCRIBE_INTERVAL:-10}
 
   # Slice 0 — enroll job (one-shot). Run: `make enroll` / `docker compose run --rm enroll`.
   # Shares the recognizer image; only started on demand (profile), never by `up`.
@@ -82,3 +85,26 @@ services:
       - HOME=/app/models
       - ARTIFACT_VERSION=${ARTIFACT_VERSION:-me-v1}
     command: ["python", "-m", "eval"]
+
+  # Slice 3 — local SmolVLM describe service (:8951, no camera). Heavy image (torch).
+  vlm:
+    build:
+      context: ..
+      dockerfile: compose/vlm.Dockerfile
+    image: recognize-me-vlm:latest
+    container_name: recognize_me_vlm
+    network_mode: "host"          # exposes :8951 on localhost for the recognizer
+    volumes:
+      - ../models:/app/models     # HF model cache persists here (HF_HOME=/app/models/hf)
+    user: "${UID}:${GID}"
+    environment:
+      - HOME=/app/models
+      - HF_HOME=/app/models/hf
+      - VLM_PORT=8951
+      # The container runs as an arbitrary UID with no /etc/passwd entry; torch calls
+      # getpass.getuser() on import, which checks USER/LOGNAME before pwd.getpwuid().
+      - USER=vlm
+      - LOGNAME=vlm
+      # Keep torch/HF caches on the writable mounted volume (no writable home dir).
+      - XDG_CACHE_HOME=/app/models/.cache
+      - TORCHINDUCTOR_CACHE_DIR=/app/models/.cache/torch-inductor

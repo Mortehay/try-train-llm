@@ -16,6 +16,8 @@ from common.embedder import InsightFaceEmbedder
 from common.frames import FrameSource, WebcamFrameSource
 from recognizer.capture_loop import CaptureLoop
 from recognizer.core import Recognizer
+from recognizer.describe_trigger import DescribeTrigger
+from recognizer.vlm_client import VLMClient
 
 
 def create_app(recognizer: Optional[Recognizer] = None,
@@ -44,7 +46,14 @@ def create_app(recognizer: Optional[Recognizer] = None,
 
     if start_loop:
         source = frame_source or WebcamFrameSource(index=config.camera_index)
-        loop = CaptureLoop(recognizer, source, fps=config.fps)
+        trigger = None
+        if config.vlm_enabled:
+            trigger = DescribeTrigger(
+                client=VLMClient(config.vlm_url),
+                on_result=recognizer.set_description,
+                interval=config.describe_interval,
+            )
+        loop = CaptureLoop(recognizer, source, fps=config.fps, trigger=trigger)
         app.state.loop = loop
 
         @app.on_event("startup")
@@ -67,6 +76,11 @@ def create_app(recognizer: Optional[Recognizer] = None,
     def predict_endpoint() -> dict:
         """Latest prediction from the live loop (computed continuously)."""
         return app.state.recognizer.status()
+
+    @app.get("/description")
+    def description() -> dict:
+        """Latest VLM description (event-driven; None until the first 'me' detection)."""
+        return {"description": app.state.recognizer.description}
 
     @app.get("/metrics")
     def metrics() -> dict:
