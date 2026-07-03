@@ -70,6 +70,7 @@ _client: Optional[TelemetryClient] = None
 _handler: Optional[logging.Handler] = None
 _source: str = "unknown"
 _clock: Callable[[], float] = time.time
+_prev_root_level: Optional[int] = None
 
 
 class TelemetryLogHandler(logging.Handler):
@@ -99,18 +100,18 @@ def _http_transport(url: str) -> Callable[[dict], None]:
 
 def configure(source: str, ingest_url: str, enabled: bool,
               clock: Callable[[], float] = time.time) -> None:
-    global _client, _handler, _source, _clock
-    _source, _clock = source, clock
+    global _client, _handler, _source, _clock, _prev_root_level
     reset()  # tear down any previous client/handler first (idempotent)
     if not enabled:
         return
+    _source, _clock = source, clock
     _client = TelemetryClient(transport=_http_transport(ingest_url))
     _client.start()
     _handler = TelemetryLogHandler(_client, source, clock)
     _handler.setLevel(logging.INFO)
+    _prev_root_level = logging.getLogger().level
     logging.getLogger().addHandler(_handler)
     logging.getLogger().setLevel(logging.INFO)
-    logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def push_event(pred: Prediction) -> None:
@@ -129,10 +130,13 @@ def push_frame(jpeg_b64: str) -> None:
 
 
 def reset() -> None:
-    global _client, _handler
+    global _client, _handler, _prev_root_level
     if _handler is not None:
         logging.getLogger().removeHandler(_handler)
         _handler = None
+    if _prev_root_level is not None:
+        logging.getLogger().setLevel(_prev_root_level)
+        _prev_root_level = None
     if _client is not None:
         _client.stop()
     _client = None

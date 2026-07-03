@@ -88,3 +88,13 @@ def test_configure_disabled_is_noop():
     tel.configure("recognizer", ingest_url="http://x/ingest", enabled=False)
     assert tel._client is None
     tel.push_event(_pred())          # no-op, must not raise
+
+
+def test_handler_skips_feedback_loop_loggers():
+    seen = []
+    client = tel.TelemetryClient(transport=seen.append, max_queue=8)
+    handler = tel.TelemetryLogHandler(client, source="web", clock=lambda: 1.0)
+    rec = logging.LogRecord("httpx", logging.INFO, __file__, 1, "POST", None, None)
+    handler.emit(rec)
+    assert client._drain_once(0.05) is False   # nothing enqueued
+    assert seen == []
