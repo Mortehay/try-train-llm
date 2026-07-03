@@ -9,6 +9,7 @@ import logging
 import threading
 import time
 
+from common import telemetry
 from common.frames import FrameSource
 from recognizer.core import Recognizer
 
@@ -35,6 +36,7 @@ class CaptureLoop:
                 if self._stop.is_set():
                     break
                 pred = self.recognizer.process_frame(frame)
+                telemetry.push_event(pred)
                 if self.trigger is not None:
                     self.trigger.maybe_trigger(frame, pred)
                 if self.interval:
