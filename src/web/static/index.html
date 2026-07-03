@@ -1,2 +1,103 @@
-<!doctype html><html><head><meta charset="utf-8"><title>recognize-me</title></head>
-<body><h1>recognize-me dashboard</h1><p>placeholder — replaced in Task 9</p></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>recognize-me dashboard</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; font-family:system-ui,sans-serif; background:#141414; color:#ddd; }
+  header { padding:8px 14px; background:#1e1e1e; border-bottom:1px solid #333;
+           display:flex; gap:12px; align-items:center; }
+  #conn { font-size:12px; padding:2px 8px; border-radius:10px; background:#733; }
+  #conn.ok { background:#373; }
+  .grid { display:grid; grid-template-columns:260px 1fr 1fr; gap:10px; padding:10px;
+          height:calc(100vh - 46px); box-sizing:border-box; }
+  .pane { background:#1b1b1b; border:1px solid #303030; border-radius:8px;
+          display:flex; flex-direction:column; overflow:hidden; }
+  .pane h2 { font-size:12px; text-transform:uppercase; letter-spacing:.05em;
+             margin:0; padding:8px 10px; color:#999; border-bottom:1px solid #2a2a2a; }
+  .body { overflow:auto; padding:8px 10px; font-size:13px; }
+  #cam { width:100%; background:#000; border-radius:4px; }
+  #status { font-size:20px; font-weight:700; padding:8px 10px; text-align:center; }
+  .me { color:#7fdca0; } .notme { color:#e88; } .noface { color:#888; }
+  .ev { padding:4px 0; border-bottom:1px solid #262626; }
+  .ev .desc { color:#8cd; font-style:italic; }
+  .log { font-family:monospace; font-size:12px; white-space:pre-wrap; padding:1px 0; }
+  .src-recognizer { color:#9cf; } .src-vlm { color:#fc9; } .src-web { color:#9f9; }
+  .lvl-WARNING { color:#fd7; } .lvl-ERROR { color:#f88; }
+</style>
+</head>
+<body>
+<header>
+  <strong>recognize-me</strong>
+  <span id="conn">connecting…</span>
+</header>
+<div class="grid">
+  <div class="pane">
+    <h2>Camera</h2>
+    <div class="body">
+      <img id="camera" alt="camera" />
+      <div id="status" class="noface">—</div>
+    </div>
+  </div>
+  <div class="pane">
+    <h2>Recognition feed</h2>
+    <div class="body" id="events"></div>
+  </div>
+  <div class="pane">
+    <h2>Logs (recognizer · vlm · web)</h2>
+    <div class="body" id="logs"></div>
+  </div>
+</div>
+<script>
+const camera = document.getElementById('camera');
+const statusEl = document.getElementById('status');
+const eventsEl = document.getElementById('events');
+const logsEl = document.getElementById('logs');
+const conn = document.getElementById('conn');
+
+function fmtTime(ts){ return new Date((ts||0)*1000).toLocaleTimeString(); }
+
+function setStatus(ev){
+  if(!ev.has_face){ statusEl.className='noface'; statusEl.textContent='no face'; return; }
+  if(ev.is_me){ statusEl.className='me'; statusEl.textContent='ME ✓  '+ (ev.confidence??'').toFixed?.(2); }
+  else { statusEl.className='notme'; statusEl.textContent='not me'; }
+}
+function addEvent(ev){
+  setStatus(ev);
+  const d=document.createElement('div'); d.className='ev';
+  const who = ev.has_face ? (ev.is_me?'ME':'not me') : 'no face';
+  d.innerHTML = '<span>'+fmtTime(ev.ts)+' · '+who+' ('+(ev.confidence??0).toFixed(2)+')</span>';
+  if(ev.description){ const s=document.createElement('div'); s.className='desc'; s.textContent=ev.description; d.appendChild(s); }
+  eventsEl.prepend(d);
+  while(eventsEl.childElementCount>200) eventsEl.lastChild.remove();
+}
+function addLog(l){
+  const d=document.createElement('div');
+  d.className='log src-'+(l.source||'')+' lvl-'+(l.level||'');
+  d.textContent=fmtTime(l.ts)+' ['+(l.source||'?')+'] '+(l.message||'');
+  logsEl.appendChild(d);
+  while(logsEl.childElementCount>500) logsEl.firstChild.remove();
+  logsEl.scrollTop=logsEl.scrollHeight;
+}
+function setFrame(f){ if(f&&f.jpeg_b64) camera.src='data:image/jpeg;base64,'+f.jpeg_b64; }
+function apply(msg){
+  if(msg.type==='snapshot'){
+    (msg.logs||[]).forEach(addLog);
+    (msg.events||[]).slice().reverse().forEach(addEvent);
+    setFrame(msg.frame);
+  } else if(msg.type==='event') addEvent(msg);
+  else if(msg.type==='log') addLog(msg);
+  else if(msg.type==='frame') setFrame(msg);
+}
+function connect(){
+  const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
+  ws.onopen=()=>{ conn.textContent='connected'; conn.className='ok'; };
+  ws.onmessage=(e)=>apply(JSON.parse(e.data));
+  ws.onclose=()=>{ conn.textContent='disconnected — retrying'; conn.className=''; setTimeout(connect,1500); };
+  ws.onerror=()=>ws.close();
+}
+connect();
+</script>
+</body>
+</html>

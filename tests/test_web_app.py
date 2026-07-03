@@ -52,3 +52,11 @@ def test_ingest_ignores_non_json_body():
     r2 = client.post("/ingest", content=b"",
                      headers={"content-type": "application/json"})
     assert r2.status_code == 200
+
+
+def test_root_page_has_dashboard_markup():
+    html = _client().get("/").text
+    assert 'id="camera"' in html
+    assert 'id="events"' in html
+    assert 'id="logs"' in html
+    assert "/ws" in html
