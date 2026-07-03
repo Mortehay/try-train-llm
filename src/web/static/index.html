@@ -17,7 +17,7 @@
   .pane h2 { font-size:12px; text-transform:uppercase; letter-spacing:.05em;
              margin:0; padding:8px 10px; color:#999; border-bottom:1px solid #2a2a2a; }
   .body { overflow:auto; padding:8px 10px; font-size:13px; }
-  #cam { width:100%; background:#000; border-radius:4px; }
+  #camera { width:100%; background:#000; border-radius:4px; }
   #status { font-size:20px; font-weight:700; padding:8px 10px; text-align:center; }
   .me { color:#7fdca0; } .notme { color:#e88; } .noface { color:#888; }
   .ev { padding:4px 0; border-bottom:1px solid #262626; }
@@ -84,7 +84,7 @@ function setFrame(f){ if(f&&f.jpeg_b64) camera.src='data:image/jpeg;base64,'+f.j
 function apply(msg){
   if(msg.type==='snapshot'){
     (msg.logs||[]).forEach(addLog);
-    (msg.events||[]).slice().reverse().forEach(addEvent);
+    (msg.events||[]).forEach(addEvent);
     setFrame(msg.frame);
   } else if(msg.type==='event') addEvent(msg);
   else if(msg.type==='log') addLog(msg);
