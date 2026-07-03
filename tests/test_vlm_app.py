@@ -37,3 +37,12 @@ def test_describe_rejects_bad_image():
     resp = _client().post("/describe",
                           files={"file": ("f.jpg", b"not an image", "image/jpeg")})
     assert resp.status_code == 400
+
+
+def test_vlm_configures_telemetry(monkeypatch):
+    calls = {}
+    import vlm.app as vlmapp
+    monkeypatch.setattr(vlmapp, "_configure_telemetry",
+                        lambda: calls.setdefault("configured", True))
+    _client()  # building the app should configure telemetry
+    assert calls.get("configured") is True

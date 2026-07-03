@@ -9,6 +9,7 @@ until the model is loaded.
 """
 from __future__ import annotations
 
+import logging
 import threading
 from typing import Optional
 
@@ -18,10 +19,19 @@ from fastapi import FastAPI, HTTPException, UploadFile
 from vlm.describer import Describer, SmolVLMDescriber
 
 
+def _configure_telemetry() -> None:
+    from common import telemetry
+    from common.config import load_config
+
+    cfg = load_config()
+    telemetry.configure("vlm", cfg.web_ingest_url, cfg.telemetry_enabled)
+
+
 def create_app(describer: Optional[Describer] = None) -> FastAPI:
     describer = describer or SmolVLMDescriber()
 
     app = FastAPI(title="recognize-me vlm")
+    _configure_telemetry()
     app.state.describer = describer
 
     # A real describer must load its model before it can serve; a fake is ready
@@ -37,10 +47,10 @@ def create_app(describer: Optional[Describer] = None) -> FastAPI:
                 try:
                     ensure()
                     app.state.model_ready = True
-                    print("[*] SmolVLM loaded and ready.")
+                    logging.getLogger("vlm").info("[*] SmolVLM loaded and ready.")
                 except Exception as exc:  # keep serving 503 + surface in logs
                     app.state.load_error = str(exc)
-                    print(f"[!] model load failed: {exc}")
+                    logging.getLogger("vlm").warning(f"[!] model load failed: {exc}")
 
             threading.Thread(target=_load, name="vlm-warmup", daemon=True).start()
 
