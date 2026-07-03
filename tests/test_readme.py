@@ -17,6 +17,7 @@ def test_has_required_sections():
     t = _text()
     for heading in [
         "# recognize-me",
+        "## What it is",
         "## Architecture",
         "## Quickstart",
         "## How it works",
@@ -46,10 +47,13 @@ def test_make_commands_are_real_targets():
 
 
 def test_status_names_vlm_and_caveat():
-    t = _text().lower()
-    assert "unverified" in t or "in progress" in t, "Status must flag unverified work"
-    assert "smolvlm" in t or "vlm" in t, "Status must mention the VLM describe path"
-    assert "re-enroll" in t or "pose" in t, "Status must mention the recognition caveat"
+    t = _text()
+    m = re.search(r"## Status\b(.*?)(?:\n## |\Z)", t, re.S)
+    assert m, "no Status section found"
+    status = m.group(1).lower()
+    assert "unverified" in status or "in progress" in status, "Status must flag unverified work"
+    assert "smolvlm" in status or "vlm" in status, "Status must mention the VLM describe path"
+    assert "re-enroll" in status or "pose" in status, "Status must mention the recognition caveat"
 
 
 def test_linked_repo_paths_resolve():

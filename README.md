@@ -4,6 +4,13 @@ A CPU-only, Dockerized **MLOps pipeline** that learns your face from a webcam an
 
 > A personal learning project exploring end-to-end MLOps — data → versioned model artifact → serving → observability — on a face-recognition task. Everything runs locally on CPU via Docker.
 
+## What it is
+
+`recognize-me` captures frames from a webcam, learns your face, and classifies the live
+stream as "me / not me" in real time. It's built as an **end-to-end MLOps pipeline** —
+data, a versioned model artifact, decoupled serving, and observability — kept deliberately
+simple: local, CPU-only, orchestrated with Docker Compose.
+
 ## Architecture
 
 ```
@@ -18,13 +25,6 @@ A CPU-only, Dockerized **MLOps pipeline** that learns your face from a webcam an
                                                       web dashboard :8960 ◄── browser
                                                    (live feed · logs · thumbnail)
 ```
-
-## What it is
-
-`recognize-me` captures frames from a webcam, learns your face, and classifies the live
-stream as "me / not me" in real time. It's built as an **end-to-end MLOps pipeline** —
-data, a versioned model artifact, decoupled serving, and observability — kept deliberately
-simple: local, CPU-only, orchestrated with Docker Compose.
 
 ## Quickstart
 
