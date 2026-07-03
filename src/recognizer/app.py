@@ -56,7 +56,8 @@ def create_app(recognizer: Optional[Recognizer] = None,
                 on_result=recognizer.set_description,
                 interval=config.describe_interval,
             )
-        loop = CaptureLoop(recognizer, source, fps=config.fps, trigger=trigger)
+        loop = CaptureLoop(recognizer, source, fps=config.fps, trigger=trigger,
+                           reconnect=True)
         app.state.loop = loop
 
         @app.on_event("startup")
