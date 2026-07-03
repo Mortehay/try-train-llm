@@ -12,6 +12,7 @@ import time
 from common import telemetry
 from common.frames import FrameSource
 from recognizer.core import Recognizer
+from recognizer.frame_throttle import FrameThrottle, encode_thumbnail
 
 _log = logging.getLogger("recognizer")
 
@@ -25,6 +26,7 @@ class CaptureLoop:
         self.trigger = trigger  # optional DescribeTrigger; fires on "me" detections
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._thumb = FrameThrottle(interval=1.0)
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, name="capture-loop", daemon=True)
@@ -37,6 +39,11 @@ class CaptureLoop:
                     break
                 pred = self.recognizer.process_frame(frame)
                 telemetry.push_event(pred)
+                if self._thumb.due():
+                    try:
+                        telemetry.push_frame(encode_thumbnail(frame))
+                    except Exception:
+                        pass  # skip a bad frame; never break the loop
                 if self.trigger is not None:
                     self.trigger.maybe_trigger(frame, pred)
                 if self.interval:
