@@ -42,3 +42,13 @@ def test_root_serves_html():
     r = _client().get("/")
     assert r.status_code == 200
     assert "text/html" in r.headers["content-type"]
+
+
+def test_ingest_ignores_non_json_body():
+    client = _client()
+    r = client.post("/ingest", content=b"not-json-at-all",
+                    headers={"content-type": "application/json"})
+    assert r.status_code == 200
+    r2 = client.post("/ingest", content=b"",
+                     headers={"content-type": "application/json"})
+    assert r2.status_code == 200

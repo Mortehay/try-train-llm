@@ -48,7 +48,10 @@ def create_app(collector: Optional[Collector] = None) -> FastAPI:
 
     @app.post("/ingest")
     async def ingest(request: Request) -> dict:
-        item = await request.json()
+        try:
+            item = await request.json()
+        except Exception:
+            return {"ok": True}  # malformed body: ignore, never fail the sender
         if isinstance(item, dict) and item.get("type") in _ALLOWED:
             collector.record(item)
             await manager.broadcast(item)
