@@ -57,6 +57,12 @@ class Config:
     vlm_port: int = _int("VLM_PORT", 8951)
     describe_interval: float = _float("DESCRIBE_INTERVAL", 10.0)
 
+    # Telemetry / dashboard (Slice: live dashboard)
+    telemetry_enabled: bool = _bool("TELEMETRY_ENABLED", False)
+    web_ingest_url: str = os.environ.get("WEB_INGEST_URL",
+                                         "http://localhost:8960/ingest")
+    web_port: int = _int("WEB_PORT", 8960)
+
 
 def load_config() -> Config:
     return Config()

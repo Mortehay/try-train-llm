@@ -47,6 +47,8 @@ services:
       - VLM_ENABLED=${VLM_ENABLED:-0}          # set 1 to call the vlm service on "me"
       - VLM_URL=http://localhost:8951/describe
       - DESCRIBE_INTERVAL=${DESCRIBE_INTERVAL:-10}
+      - TELEMETRY_ENABLED=${TELEMETRY_ENABLED:-0}
+      - WEB_INGEST_URL=http://localhost:8960/ingest
 
   # Slice 0 — enroll job (one-shot). Run: `make enroll` / `docker compose run --rm enroll`.
   # Shares the recognizer image; only started on demand (profile), never by `up`.
@@ -108,3 +110,14 @@ services:
       # Keep torch/HF caches on the writable mounted volume (no writable home dir).
       - XDG_CACHE_HOME=/app/models/.cache
       - TORCHINDUCTOR_CACHE_DIR=/app/models/.cache/torch-inductor
+
+  # Live dashboard collector (:8960). Aggregates telemetry from all services.
+  web:
+    build:
+      context: ..
+      dockerfile: compose/web.Dockerfile
+    image: recognize-me-web:latest
+    container_name: recognize_me_web
+    network_mode: "host"
+    environment:
+      - WEB_PORT=8960

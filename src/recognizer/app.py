@@ -26,6 +26,9 @@ def create_app(recognizer: Optional[Recognizer] = None,
                start_loop: bool = True) -> FastAPI:
     config = config or load_config()
 
+    from common import telemetry
+    telemetry.configure("recognizer", config.web_ingest_url, config.telemetry_enabled)
+
     if recognizer is None:
         npz = Path(config.models_dir) / f"{config.artifact_version}.npz"
         if not npz.exists():

@@ -5,11 +5,14 @@ configured fps; stops cleanly on ``stop()``.
 """
 from __future__ import annotations
 
+import logging
 import threading
 import time
 
 from common.frames import FrameSource
 from recognizer.core import Recognizer
+
+_log = logging.getLogger("recognizer")
 
 
 class CaptureLoop:
@@ -37,7 +40,7 @@ class CaptureLoop:
                 if self.interval:
                     time.sleep(self.interval)
         except Exception as exc:  # keep the service alive; surface via logs
-            print(f"[!] capture loop stopped: {exc}")
+            _log.warning("capture loop stopped: %s", exc)
         finally:
             self.source.close()
             if self.trigger is not None:

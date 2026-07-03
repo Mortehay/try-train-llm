@@ -8,7 +8,7 @@ ARDUINO_URL ?= http://192.168.4.1:80/stream
 export UID := $(shell id -u)
 export GID := $(shell id -g)
 
-.PHONY: help build run-laptop run-external shell clean build-recognizer build-vlm enroll enroll-webcam eval serve serve-all test
+.PHONY: help build run-laptop run-external shell clean build-recognizer build-vlm enroll enroll-webcam eval serve serve-all test build-web dashboard
 
 help:
 	@echo "Video Stream Analyzer Management Utilities:"
@@ -75,3 +75,10 @@ serve-all: build-recognizer build-vlm
 # Runs the pure-logic + API tests in an ephemeral uv env (no heavy deps).
 test:
 	uv run --with pytest --with httpx --with fastapi --with numpy pytest -q
+
+build-web:
+	docker compose -f compose/docker-compose.yml build web
+
+# Recognizer + web dashboard with telemetry on.
+dashboard: build-recognizer build-web
+	TELEMETRY_ENABLED=1 docker compose -f compose/docker-compose.yml up recognizer web
