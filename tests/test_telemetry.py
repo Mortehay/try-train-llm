@@ -1,5 +1,8 @@
+import logging
 import time
 
+from common.matching import Prediction
+from common import telemetry as tel
 from common.telemetry import (TelemetryClient, event_envelope, frame_envelope,
                               log_envelope)
 
@@ -44,3 +47,44 @@ def test_client_swallows_transport_errors():
     c = TelemetryClient(transport=boom, max_queue=4)
     c.send({"n": 1})
     assert c._drain_once(timeout=0.1) is True   # error swallowed, returns True
+
+
+def _pred():
+    return Prediction(is_me=True, distance=0.1, confidence=0.9, has_face=True)
+
+
+def test_log_handler_sends_log_envelope():
+    seen = []
+    client = tel.TelemetryClient(transport=seen.append, max_queue=8)
+    handler = tel.TelemetryLogHandler(client, source="vlm", clock=lambda: 5.0)
+    rec = logging.LogRecord("x", logging.INFO, __file__, 1, "hello", None, None)
+    handler.emit(rec)
+    assert client._drain_once(0.1)
+    assert seen[0]["type"] == "log" and seen[0]["message"] == "hello"
+    assert seen[0]["source"] == "vlm" and seen[0]["ts"] == 5.0
+
+
+def test_push_helpers_noop_when_unconfigured():
+    tel.reset()
+    tel.push_event(_pred())          # must not raise
+    tel.push_frame("AABB")           # must not raise
+
+
+def test_configure_enables_push_event():
+    seen = []
+    tel.reset()
+    tel.configure("recognizer", ingest_url="http://x/ingest", enabled=True,
+                  clock=lambda: 7.0)
+    tel._client.stop()                    # stop the worker so draining is deterministic
+    tel._client.transport = seen.append   # swap in a capturing transport
+    tel.push_event(_pred())
+    assert tel._client._drain_once(0.1)
+    assert seen[0]["type"] == "event" and seen[0]["ts"] == 7.0
+    tel.reset()
+
+
+def test_configure_disabled_is_noop():
+    tel.reset()
+    tel.configure("recognizer", ingest_url="http://x/ingest", enabled=False)
+    assert tel._client is None
+    tel.push_event(_pred())          # no-op, must not raise

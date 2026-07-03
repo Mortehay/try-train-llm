@@ -1,9 +1,13 @@
 """Best-effort telemetry: envelopes + a non-blocking client that drops on failure."""
 from __future__ import annotations
 
+import logging
 import queue
 import threading
+import time
 from typing import Callable, Optional
+
+from common.matching import Prediction
 
 
 def log_envelope(source: str, level: str, message: str, ts: float) -> dict:
@@ -60,3 +64,75 @@ class TelemetryClient:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=1.0)
+
+
+_client: Optional[TelemetryClient] = None
+_handler: Optional[logging.Handler] = None
+_source: str = "unknown"
+_clock: Callable[[], float] = time.time
+
+
+class TelemetryLogHandler(logging.Handler):
+    def __init__(self, client: TelemetryClient, source: str,
+                 clock: Callable[[], float] = time.time):
+        super().__init__()
+        self.client = client
+        self.source = source
+        self.clock = clock
+
+    def emit(self, record: logging.LogRecord) -> None:
+        # Avoid feedback loops from the HTTP client's own logging.
+        if record.name.startswith(("httpx", "httpcore", "urllib3")):
+            return
+        self.client.send(log_envelope(self.source, record.levelname,
+                                      record.getMessage(), self.clock()))
+
+
+def _http_transport(url: str) -> Callable[[dict], None]:
+    import httpx
+
+    def send(env: dict) -> None:
+        httpx.post(url, json=env, timeout=2.0)
+
+    return send
+
+
+def configure(source: str, ingest_url: str, enabled: bool,
+              clock: Callable[[], float] = time.time) -> None:
+    global _client, _handler, _source, _clock
+    _source, _clock = source, clock
+    reset()  # tear down any previous client/handler first (idempotent)
+    if not enabled:
+        return
+    _client = TelemetryClient(transport=_http_transport(ingest_url))
+    _client.start()
+    _handler = TelemetryLogHandler(_client, source, clock)
+    _handler.setLevel(logging.INFO)
+    logging.getLogger().addHandler(_handler)
+    logging.getLogger().setLevel(logging.INFO)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
+def push_event(pred: Prediction) -> None:
+    if _client is None:
+        return
+    _client.send(event_envelope(_source, is_me=pred.is_me, confidence=pred.confidence,
+                                distance=pred.distance, has_face=pred.has_face,
+                                description=getattr(pred, "description", None),
+                                ts=_clock()))
+
+
+def push_frame(jpeg_b64: str) -> None:
+    if _client is None:
+        return
+    _client.send(frame_envelope(_source, jpeg_b64, _clock()))
+
+
+def reset() -> None:
+    global _client, _handler
+    if _handler is not None:
+        logging.getLogger().removeHandler(_handler)
+        _handler = None
+    if _client is not None:
+        _client.stop()
+    _client = None
