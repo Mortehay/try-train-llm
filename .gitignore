@@ -25,3 +25,7 @@ venv/
 
 # OS / editor cruft
 .DS_Store
+
+# Frontend build artifacts
+src/web/frontend/node_modules/
+src/web/frontend/dist/
