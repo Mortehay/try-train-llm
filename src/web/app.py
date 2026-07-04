@@ -1,16 +1,28 @@
-"""FastAPI collector: ingest telemetry, broadcast to browser websockets, serve the page."""
+"""FastAPI collector: ingest telemetry, broadcast to browser websockets, serve the SPA."""
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 
 from web.collector import Collector
 
-_STATIC = Path(__file__).parent / "static"
+_FRONTEND_DIST = Path(__file__).parent / "frontend" / "dist"
 _ALLOWED = {"log", "event", "frame"}
+
+# Served only when no built bundle is present (local pytest / `make web-dev`).
+# The real UI lives in React; keep this a bare shell so it can never drift.
+_PLACEHOLDER_SHELL = (
+    "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+    "<title>recognize-me dashboard</title></head><body>"
+    "<div id=\"root\"></div>"
+    "<p>Dashboard bundle not built. Run <code>make build-web</code> "
+    "(production) or <code>make web-dev</code> (development).</p>"
+    "</body></html>"
+)
 
 
 class ConnectionManager:
@@ -35,7 +47,8 @@ class ConnectionManager:
             self.disconnect(ws)
 
 
-def create_app(collector: Optional[Collector] = None) -> FastAPI:
+def create_app(collector: Optional[Collector] = None,
+               frontend_dist: Optional[Path] = None) -> FastAPI:
     collector = collector or Collector()
     manager = ConnectionManager()
     app = FastAPI(title="recognize-me web")
@@ -57,10 +70,6 @@ def create_app(collector: Optional[Collector] = None) -> FastAPI:
             await manager.broadcast(item)
         return {"ok": True}
 
-    @app.get("/")
-    def index() -> FileResponse:
-        return FileResponse(_STATIC / "index.html")
-
     @app.websocket("/ws")
     async def ws(websocket: WebSocket) -> None:
         await manager.connect(websocket)
@@ -71,7 +80,21 @@ def create_app(collector: Optional[Collector] = None) -> FastAPI:
         except WebSocketDisconnect:
             manager.disconnect(websocket)
 
+    _mount_frontend(app, frontend_dist if frontend_dist is not None else _FRONTEND_DIST)
     return app
+
+
+def _mount_frontend(app: FastAPI, dist: Path) -> None:
+    """Serve the built SPA when present; otherwise a placeholder shell.
+
+    Called last so /healthz, /ingest, /ws take precedence over the SPA mount.
+    """
+    if (dist / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=str(dist), html=True), name="spa")
+    else:
+        @app.get("/")
+        def index_placeholder() -> HTMLResponse:
+            return HTMLResponse(_PLACEHOLDER_SHELL)
 
 
 def _default_app():  # pragma: no cover - server entrypoint

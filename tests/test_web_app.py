@@ -1,11 +1,17 @@
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from web.app import create_app
 from web.collector import Collector
 
+# A path guaranteed not to contain a built bundle, so serving is deterministic
+# regardless of whether a developer built dist/ locally.
+_NO_DIST = Path("/nonexistent-frontend-dist-xyz")
 
-def _client():
-    return TestClient(create_app(collector=Collector()))
+
+def _client(frontend_dist: Path = _NO_DIST):
+    return TestClient(create_app(collector=Collector(), frontend_dist=frontend_dist))
 
 
 def test_healthz():
@@ -38,12 +44,6 @@ def test_ingest_ignores_malformed():
     assert r.status_code == 200
 
 
-def test_root_serves_html():
-    r = _client().get("/")
-    assert r.status_code == 200
-    assert "text/html" in r.headers["content-type"]
-
-
 def test_ingest_ignores_non_json_body():
     client = _client()
     r = client.post("/ingest", content=b"not-json-at-all",
@@ -54,9 +54,22 @@ def test_ingest_ignores_non_json_body():
     assert r2.status_code == 200
 
 
-def test_root_page_has_dashboard_markup():
+def test_root_serves_html():
+    r = _client().get("/")
+    assert r.status_code == 200
+    assert "text/html" in r.headers["content-type"]
+
+
+def test_root_serves_placeholder_shell_when_unbuilt():
     html = _client().get("/").text
-    assert 'id="camera"' in html
-    assert 'id="events"' in html
-    assert 'id="logs"' in html
-    assert "/ws" in html
+    assert 'id="root"' in html
+    assert "web-dev" in html or "build-web" in html
+
+
+def test_root_serves_built_index_when_present(tmp_path):
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<!doctype html><html><body>BUILT SPA</body></html>")
+    client = TestClient(create_app(collector=Collector(), frontend_dist=dist))
+    r = client.get("/")
+    assert r.status_code == 200 and "BUILT SPA" in r.text
