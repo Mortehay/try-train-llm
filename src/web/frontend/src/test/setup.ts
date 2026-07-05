@@ -27,3 +27,8 @@ class MockWebSocket {
 }
 // jsdom has no WebSocket; provide a no-op so components using the hook mount.
 (globalThis as unknown as { WebSocket: unknown }).WebSocket = MockWebSocket;
+
+// useHealth's default path calls fetch("/health"); stub it so tests never hit
+// the network (individual useHealth tests inject their own fetcher instead).
+(globalThis as unknown as { fetch: unknown }).fetch = () =>
+  Promise.reject(new Error("no network in tests"));

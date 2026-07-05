@@ -1,0 +1,14 @@
+export interface ServiceHealth {
+  name: string;
+  up: boolean;
+  ready?: boolean;
+  model_ready?: boolean;
+  frames_processed?: number;
+  me_detections?: number;
+  clients?: number;
+}
+
+export interface HealthReport {
+  ts: number;
+  services: ServiceHealth[];
+}
