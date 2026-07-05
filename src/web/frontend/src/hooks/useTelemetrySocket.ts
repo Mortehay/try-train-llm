@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type {
   ConnStatus,
+  DetectionItem,
   FrameItem,
   LogItem,
   Prediction,
@@ -9,6 +10,7 @@ import type {
 
 const MAX_EVENTS = 200;
 const MAX_LOGS = 500;
+const MAX_DETECTIONS = 20;
 const BACKOFF_MS = [1000, 1500, 2500, 4000, 6000, 10000];
 
 export function wsUrl(): string {
@@ -21,6 +23,7 @@ export interface TelemetryState {
   events: Prediction[];
   logs: LogItem[];
   frame: FrameItem | null;
+  detections: DetectionItem[];
 }
 
 export function useTelemetrySocket(
@@ -30,6 +33,7 @@ export function useTelemetrySocket(
   const [events, setEvents] = useState<Prediction[]>([]);
   const [logs, setLogs] = useState<LogItem[]>([]);
   const [frame, setFrame] = useState<FrameItem | null>(null);
+  const [detections, setDetections] = useState<DetectionItem[]>([]);
 
   useEffect(() => {
     // Resolve the default INSIDE the effect. A default parameter would be a
@@ -47,6 +51,7 @@ export function useTelemetrySocket(
           setEvents((msg.events ?? []).slice(-MAX_EVENTS).reverse());
           setLogs((msg.logs ?? []).slice(-MAX_LOGS));
           setFrame(msg.frame ?? null);
+          setDetections((msg.detections ?? []).slice(-MAX_DETECTIONS).reverse());
           break;
         case "event":
           setEvents((prev) => [msg, ...prev].slice(0, MAX_EVENTS));
@@ -56,6 +61,9 @@ export function useTelemetrySocket(
           break;
         case "frame":
           setFrame(msg);
+          break;
+        case "detection":
+          setDetections((prev) => [msg, ...prev].slice(0, MAX_DETECTIONS));
           break;
       }
     };
@@ -103,5 +111,5 @@ export function useTelemetrySocket(
     };
   }, [makeSocket]);
 
-  return { status, events, logs, frame };
+  return { status, events, logs, frame, detections };
 }

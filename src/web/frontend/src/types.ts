@@ -26,11 +26,21 @@ export interface FrameItem {
   jpeg_b64: string;
 }
 
+export interface DetectionItem {
+  type: "detection";
+  ts: number;
+  source: string;
+  jpeg_b64: string;
+  description?: string | null;
+  confidence: number;
+}
+
 export interface Snapshot {
   type: "snapshot";
   events: Prediction[];
   logs: LogItem[];
   frame: FrameItem | null;
+  detections: DetectionItem[];
 }
 
-export type WsMessage = Prediction | LogItem | FrameItem | Snapshot;
+export type WsMessage = Prediction | LogItem | FrameItem | DetectionItem | Snapshot;
