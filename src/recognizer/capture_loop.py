@@ -20,16 +20,22 @@ _log = logging.getLogger("recognizer")
 class CaptureLoop:
     def __init__(self, recognizer: Recognizer, source: FrameSource, fps: float = 2.0,
                  trigger=None, reconnect: bool = False,
-                 backoff=(1.0, 2.0, 5.0, 10.0)):
+                 backoff=(1.0, 2.0, 5.0, 10.0),
+                 capture_enabled: bool = True, recognize_enabled: bool = True):
         self.recognizer = recognizer
         self.source = source
         self.interval = 1.0 / fps if fps > 0 else 0.0
         self.trigger = trigger  # optional DescribeTrigger; fires on "me" detections
         # When ``reconnect`` is set, a failed open or a dropped stream is retried
-        # with backoff instead of killing the loop — so a camera that is busy at
-        # startup no longer leaves the service permanently blind.
+        # with backoff instead of killing the loop.
         self.reconnect = reconnect
         self.backoff = tuple(backoff) or (1.0,)
+        # Runtime toggles (set from the request thread, read at the frame boundary;
+        # plain bools are atomic under CPython). ``capture_enabled`` owns the camera
+        # (outer loop); ``recognize_enabled`` gates per-frame recognition (inner).
+        self.capture_enabled = capture_enabled
+        self.recognize_enabled = recognize_enabled
+        self._idle_poll = 0.2
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._thumb = FrameThrottle(interval=1.0)
@@ -42,41 +48,50 @@ class CaptureLoop:
         attempt = 0
         try:
             while not self._stop.is_set():
+                if not self.capture_enabled:
+                    self.source.close()               # release the camera while paused
+                    self._stop.wait(self._idle_poll)  # idle; wakes on stop()
+                    attempt = 0
+                    continue
                 produced = False
                 try:
                     produced = self._consume()
                 except Exception as exc:  # open failure or read error
                     _log.warning("capture loop error: %s", exc)
                 finally:
-                    self.source.close()  # release the camera before retrying
-                if self._stop.is_set() or not self.reconnect:
+                    self.source.close()  # release the camera before retry/idle
+                if self._stop.is_set():
                     break
-                # A healthy run that ended (stream drop) reconnects fast; repeated
-                # open failures back off progressively.
+                if not self.capture_enabled:
+                    continue                          # toggled off mid-run -> idle
+                if not self.reconnect:
+                    break
+                # A healthy run that ended reconnects fast; repeated open failures back off.
                 attempt = 0 if produced else attempt + 1
                 delay = self.backoff[min(attempt, len(self.backoff) - 1)]
                 _log.warning("camera unavailable; reconnecting in %.1fs", delay)
-                self._stop.wait(delay)  # interruptible: stop() wakes it immediately
+                self._stop.wait(delay)
         finally:
             if self.trigger is not None:
                 self.trigger.close()
 
     def _consume(self) -> bool:
-        """Iterate the source once. Returns True if at least one frame was processed."""
+        """Iterate the source once. Returns True if any frame was consumed."""
         produced = False
         for frame in self.source:
-            if self._stop.is_set():
+            if self._stop.is_set() or not self.capture_enabled:
                 break
-            pred = self.recognizer.process_frame(frame)
-            telemetry.push_event(pred)
             produced = True
             if self._thumb.due():
                 try:
                     telemetry.push_frame(encode_thumbnail(frame))
                 except Exception:
                     pass  # skip a bad frame; never break the loop
-            if self.trigger is not None:
-                self.trigger.maybe_trigger(frame, pred)
+            if self.recognize_enabled:
+                pred = self.recognizer.process_frame(frame)
+                telemetry.push_event(pred)
+                if self.trigger is not None:
+                    self.trigger.maybe_trigger(frame, pred)
             if self.interval:
                 time.sleep(self.interval)
         return produced
