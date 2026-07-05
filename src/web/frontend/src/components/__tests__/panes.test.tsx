@@ -43,6 +43,14 @@ describe("CameraPane", () => {
     expect(screen.getByAltText("camera")).toHaveAttribute(
       "src", "data:image/jpeg;base64,AAA");
   });
+  it("renders ME without throwing when confidence is missing from the event", () => {
+    const latest = {
+      type: "event", ts: 1, source: "recognizer", has_face: true, is_me: true,
+      distance: 0.1, description: null,
+    } as unknown as Prediction;
+    render(<CameraPane frame={null} latest={latest} />);
+    expect(screen.getByText(/ME/)).toBeInTheDocument();
+  });
 });
 
 describe("EventsPane", () => {
