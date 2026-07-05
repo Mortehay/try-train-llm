@@ -7,9 +7,9 @@ export function GalleryStrip({ detections }: { detections: DetectionItem[] }) {
       {detections.length === 0 ? (
         <span className="text-[#666] text-[12px] self-center">no detections yet</span>
       ) : (
-        detections.map((d, i) => (
+        detections.map((d) => (
           <div
-            key={`${d.ts}-${i}`}
+            key={d.ts}
             className="flex-none w-[140px] flex flex-col bg-[#1b1b1b] border border-[#303030] rounded-[6px] overflow-hidden"
           >
             <img
