@@ -73,3 +73,22 @@ def test_root_serves_built_index_when_present(tmp_path):
     client = TestClient(create_app(collector=Collector(), frontend_dist=dist))
     r = client.get("/")
     assert r.status_code == 200 and "BUILT SPA" in r.text
+
+
+def test_health_endpoint_returns_200_even_when_downstreams_down():
+    from web.health import HealthAggregator
+
+    class _DownClient:
+        async def get(self, url, timeout=None):
+            raise ConnectionError(url)
+
+    agg = HealthAggregator("http://rec", "http://vlm", client=_DownClient())
+    client = TestClient(create_app(collector=Collector(), frontend_dist=_NO_DIST,
+                                   aggregator=agg))
+    r = client.get("/health")
+    assert r.status_code == 200
+    body = r.json()
+    names = {s["name"] for s in body["services"]}
+    assert names == {"recognizer", "vlm", "web"}
+    down = {s["name"] for s in body["services"] if s["up"] is False}
+    assert down == {"recognizer", "vlm"}  # web is always up

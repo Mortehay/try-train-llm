@@ -121,3 +121,5 @@ services:
     network_mode: "host"
     environment:
       - WEB_PORT=8960
+      - RECOGNIZER_URL=${RECOGNIZER_URL:-http://localhost:8950}
+      - VLM_URL=${VLM_URL:-http://localhost:8951}

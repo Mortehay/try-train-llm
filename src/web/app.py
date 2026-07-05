@@ -1,6 +1,7 @@
 """FastAPI collector: ingest telemetry, broadcast to browser websockets, serve the SPA."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -9,6 +10,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from web.collector import Collector
+from web.health import HealthAggregator
 
 _FRONTEND_DIST = Path(__file__).parent / "frontend" / "dist"
 _ALLOWED = {"log", "event", "frame"}
@@ -36,6 +38,9 @@ class ConnectionManager:
     def disconnect(self, ws: WebSocket) -> None:
         self._sockets.discard(ws)
 
+    def count(self) -> int:
+        return len(self._sockets)
+
     async def broadcast(self, item: dict) -> None:
         dead = []
         for ws in list(self._sockets):
@@ -48,16 +53,27 @@ class ConnectionManager:
 
 
 def create_app(collector: Optional[Collector] = None,
-               frontend_dist: Optional[Path] = None) -> FastAPI:
+               frontend_dist: Optional[Path] = None,
+               aggregator: Optional[HealthAggregator] = None) -> FastAPI:
     collector = collector or Collector()
     manager = ConnectionManager()
     app = FastAPI(title="recognize-me web")
     app.state.collector = collector
     app.state.manager = manager
+    if aggregator is None:
+        aggregator = HealthAggregator(
+            os.getenv("RECOGNIZER_URL", "http://localhost:8950"),
+            os.getenv("VLM_URL", "http://localhost:8951"),
+        )
+    app.state.aggregator = aggregator
 
     @app.get("/healthz")
     def healthz() -> dict:
         return {"status": "ok"}
+
+    @app.get("/health")
+    async def health() -> dict:
+        return await aggregator.gather(manager.count())
 
     @app.post("/ingest")
     async def ingest(request: Request) -> dict:
