@@ -39,6 +39,7 @@ class CaptureLoop:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._thumb = FrameThrottle(interval=1.0)
+        self._gallery = FrameThrottle(interval=5.0)  # detection gallery entries
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, name="capture-loop", daemon=True)
@@ -92,6 +93,13 @@ class CaptureLoop:
                 telemetry.push_event(pred)
                 if self.trigger is not None:
                     self.trigger.maybe_trigger(frame, pred)
+                if pred.has_face and pred.is_me and self._gallery.due():
+                    try:
+                        telemetry.push_detection(encode_thumbnail(frame),
+                                                 self.recognizer.description,
+                                                 pred.confidence)
+                    except Exception:
+                        pass  # a bad frame must never break the loop
             if self.interval:
                 time.sleep(self.interval)
         return produced

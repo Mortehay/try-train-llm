@@ -26,6 +26,12 @@ def frame_envelope(source: str, jpeg_b64: str, ts: float) -> dict:
     return {"type": "frame", "ts": ts, "source": source, "jpeg_b64": jpeg_b64}
 
 
+def detection_envelope(source: str, jpeg_b64: str, description: Optional[str],
+                       confidence: float, ts: float) -> dict:
+    return {"type": "detection", "ts": ts, "source": source, "jpeg_b64": jpeg_b64,
+            "description": description, "confidence": confidence}
+
+
 class TelemetryClient:
     def __init__(self, transport: Callable[[dict], None], max_queue: int = 256):
         self.transport = transport
@@ -127,6 +133,12 @@ def push_frame(jpeg_b64: str) -> None:
     if _client is None:
         return
     _client.send(frame_envelope(_source, jpeg_b64, _clock()))
+
+
+def push_detection(jpeg_b64: str, description: Optional[str], confidence: float) -> None:
+    if _client is None:
+        return
+    _client.send(detection_envelope(_source, jpeg_b64, description, confidence, _clock()))
 
 
 def reset() -> None:

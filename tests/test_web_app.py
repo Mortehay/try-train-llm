@@ -127,6 +127,15 @@ def test_control_forwards_to_recognizer_and_returns_state():
     assert fake.posted[0] == "http://rec/control"
 
 
+def test_ingest_accepts_detection_and_it_reaches_snapshot():
+    client = _client()
+    client.post("/ingest", json={"type": "detection", "ts": 1, "jpeg_b64": "x",
+                                 "description": None, "confidence": 0.5})
+    with client.websocket_connect("/ws") as ws:
+        snap = ws.receive_json()
+        assert snap["detections"][-1]["jpeg_b64"] == "x"
+
+
 def test_control_returns_502_when_recognizer_unreachable():
     from web.health import HealthAggregator
 
