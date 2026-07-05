@@ -2,6 +2,8 @@ export interface ServiceHealth {
   name: string;
   up: boolean;
   ready?: boolean;
+  capture?: boolean;
+  recognize?: boolean;
   model_ready?: boolean;
   frames_processed?: number;
   me_detections?: number;

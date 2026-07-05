@@ -1,0 +1,40 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { ControlToggles } from "../ControlToggles";
+import type { ServiceHealth } from "../../health";
+
+function rec(over: Partial<ServiceHealth> = {}): ServiceHealth {
+  return { name: "recognizer", up: true, capture: false, recognize: false, ...over };
+}
+
+describe("ControlToggles", () => {
+  it("reflects capture/recognize from health state", () => {
+    render(<ControlToggles recognizer={rec({ capture: true })} postControl={vi.fn()} />);
+    expect(screen.getByLabelText("Video Capture")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("AI Recognizer")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("disables the AI Recognizer switch when capture is off", () => {
+    render(<ControlToggles recognizer={rec({ capture: false })} postControl={vi.fn()} />);
+    expect(screen.getByLabelText("AI Recognizer")).toBeDisabled();
+  });
+
+  it("posts the flipped field and optimistically updates on click", async () => {
+    const postControl = vi.fn(async () => ({ capture: true, recognize: false }));
+    render(<ControlToggles recognizer={rec({ capture: false })} postControl={postControl} />);
+    fireEvent.click(screen.getByLabelText("Video Capture"));
+    expect(postControl).toHaveBeenCalledWith({ capture: true });
+    await waitFor(() =>
+      expect(screen.getByLabelText("Video Capture")).toHaveAttribute("aria-pressed", "true"));
+  });
+
+  it("reverts the optimistic state when the post fails", async () => {
+    const postControl = vi.fn(async () => {
+      throw new Error("502");
+    });
+    render(<ControlToggles recognizer={rec({ capture: false })} postControl={postControl} />);
+    fireEvent.click(screen.getByLabelText("Video Capture"));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Video Capture")).toHaveAttribute("aria-pressed", "false"));
+  });
+});

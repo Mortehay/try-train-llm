@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ConnStatus } from "../types";
 
 const LABEL: Record<ConnStatus, string> = {
@@ -6,7 +7,7 @@ const LABEL: Record<ConnStatus, string> = {
   disconnected: "disconnected — retrying",
 };
 
-export function Header({ status }: { status: ConnStatus }) {
+export function Header({ status, children }: { status: ConnStatus; children?: ReactNode }) {
   const connected = status === "connected";
   return (
     <header className="flex items-center gap-3 px-[14px] py-[8px] bg-[#1e1e1e] border-b border-[#333]">
@@ -17,6 +18,7 @@ export function Header({ status }: { status: ConnStatus }) {
       >
         {LABEL[status]}
       </span>
+      {children ? <div className="ml-auto">{children}</div> : null}
     </header>
   );
 }
