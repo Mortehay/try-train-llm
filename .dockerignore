@@ -1,0 +1,9 @@
+**/__pycache__/
+**/*.pyc
+.git/
+.venv/
+venv/
+src/web/frontend/node_modules/
+src/web/frontend/dist/
+workspace/
+models/

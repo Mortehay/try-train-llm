@@ -8,7 +8,7 @@ ARDUINO_URL ?= http://192.168.4.1:80/stream
 export UID := $(shell id -u)
 export GID := $(shell id -g)
 
-.PHONY: help build run-laptop run-external shell clean build-recognizer build-vlm enroll enroll-webcam eval serve serve-all test build-web dashboard
+.PHONY: help build run-laptop run-external shell clean build-recognizer build-vlm enroll enroll-webcam eval serve serve-all test build-web dashboard web-dev web-test
 
 help:
 	@echo "Video Stream Analyzer Management Utilities:"
@@ -82,3 +82,11 @@ build-web:
 # Recognizer + web dashboard with telemetry on.
 dashboard: build-recognizer build-web
 	TELEMETRY_ENABLED=1 docker compose -f compose/docker-compose.yml up recognizer web
+
+# Frontend dev server (proxies /ws and /ingest to the running web service on :8960).
+web-dev:
+	cd src/web/frontend && npm run dev
+
+# Frontend unit tests (Vitest).
+web-test:
+	cd src/web/frontend && npm test
