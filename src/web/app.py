@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -74,6 +74,13 @@ def create_app(collector: Optional[Collector] = None,
     @app.get("/health")
     async def health() -> dict:
         return await aggregator.gather(manager.count())
+
+    @app.post("/control")
+    async def control(patch: dict) -> dict:
+        try:
+            return await aggregator.post_control(patch)
+        except Exception:
+            raise HTTPException(status_code=502, detail="recognizer unreachable")
 
     @app.post("/ingest")
     async def ingest(request: Request) -> dict:

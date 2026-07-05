@@ -38,6 +38,18 @@ class HealthAggregator:
             resp.raise_for_status()
             return resp.json()
 
+    async def post_control(self, patch: dict) -> dict:
+        """Forward a control patch to the recognizer's POST /control and return its state."""
+        url = f"{self.recognizer_url}/control"
+        if self._client is not None:
+            resp = await self._client.post(url, json=patch, timeout=_TIMEOUT)
+            resp.raise_for_status()
+            return resp.json()
+        async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+            resp = await client.post(url, json=patch)
+            resp.raise_for_status()
+            return resp.json()
+
     async def _recognizer(self) -> dict:
         try:
             status = await self._get_json(f"{self.recognizer_url}/status")
@@ -46,6 +58,8 @@ class HealthAggregator:
                 "name": "recognizer",
                 "up": True,
                 "ready": bool(status.get("ready", False)),
+                "capture": bool(status.get("capture", False)),
+                "recognize": bool(status.get("recognize", False)),
                 "frames_processed": metrics.get("frames_processed", 0),
                 "me_detections": metrics.get("me_detections", 0),
             }

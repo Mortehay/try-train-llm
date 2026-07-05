@@ -92,3 +92,50 @@ def test_health_endpoint_returns_200_even_when_downstreams_down():
     assert names == {"recognizer", "vlm", "web"}
     down = {s["name"] for s in body["services"] if s["up"] is False}
     assert down == {"recognizer", "vlm"}  # web is always up
+
+
+def test_control_forwards_to_recognizer_and_returns_state():
+    from web.health import HealthAggregator
+
+    class _Resp:
+        def __init__(self, data):
+            self._d = data
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self._d
+
+    class _Client:
+        def __init__(self):
+            self.posted = None
+
+        async def post(self, url, json=None, timeout=None):
+            self.posted = (url, json)
+            return _Resp({"capture": bool(json.get("capture")), "recognize": False})
+
+        async def get(self, url, timeout=None):
+            raise ConnectionError(url)
+
+    fake = _Client()
+    agg = HealthAggregator("http://rec", "http://vlm", client=fake)
+    client = TestClient(create_app(collector=Collector(), frontend_dist=_NO_DIST,
+                                   aggregator=agg))
+    r = client.post("/control", json={"capture": True})
+    assert r.status_code == 200 and r.json()["capture"] is True
+    assert fake.posted[0] == "http://rec/control"
+
+
+def test_control_returns_502_when_recognizer_unreachable():
+    from web.health import HealthAggregator
+
+    class _Client:
+        async def post(self, url, json=None, timeout=None):
+            raise ConnectionError(url)
+
+    agg = HealthAggregator("http://rec", "http://vlm", client=_Client())
+    client = TestClient(create_app(collector=Collector(), frontend_dist=_NO_DIST,
+                                   aggregator=agg))
+    r = client.post("/control", json={"capture": True})
+    assert r.status_code == 502
