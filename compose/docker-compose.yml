@@ -49,6 +49,8 @@ services:
       - DESCRIBE_INTERVAL=${DESCRIBE_INTERVAL:-10}
       - TELEMETRY_ENABLED=${TELEMETRY_ENABLED:-0}
       - WEB_INGEST_URL=http://localhost:8960/ingest
+      - CAPTURE_AUTOSTART=${CAPTURE_AUTOSTART:-1}
+      - RECOGNIZE_AUTOSTART=${RECOGNIZE_AUTOSTART:-1}
 
   # Slice 0 — enroll job (one-shot). Run: `make enroll` / `docker compose run --rm enroll`.
   # Shares the recognizer image; only started on demand (profile), never by `up`.

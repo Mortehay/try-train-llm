@@ -79,9 +79,11 @@ test:
 build-web:
 	docker compose -f compose/docker-compose.yml build web
 
-# Recognizer + web dashboard with telemetry on.
+# Recognizer + web dashboard with telemetry on; capture/recognition start OFF
+# (toggled on from the dashboard UI via the recognizer's /control endpoint).
 dashboard: build-recognizer build-web
-	TELEMETRY_ENABLED=1 docker compose -f compose/docker-compose.yml up recognizer web
+	CAPTURE_AUTOSTART=0 RECOGNIZE_AUTOSTART=0 TELEMETRY_ENABLED=1 \
+		docker compose -f compose/docker-compose.yml up recognizer web
 
 # Frontend dev server (proxies /ws and /ingest to the running web service on :8960).
 web-dev:

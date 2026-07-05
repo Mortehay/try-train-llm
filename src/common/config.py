@@ -46,6 +46,11 @@ class Config:
     camera_index: int = _int("CAMERA_INDEX", 0)
     fps: float = _float("CAPTURE_FPS", 2.0)
 
+    # Runtime capture/recognition auto-start. The dashboard sets these to 0 so the
+    # UI toggles start OFF; `make serve` leaves them on.
+    capture_autostart: bool = _bool("CAPTURE_AUTOSTART", True)
+    recognize_autostart: bool = _bool("RECOGNIZE_AUTOSTART", True)
+
     # Serving
     host: str = os.environ.get("HOST", "0.0.0.0")
     port: int = _int("PORT", 8950)

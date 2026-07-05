@@ -12,3 +12,27 @@ def test_telemetry_defaults(monkeypatch):
     assert c.telemetry_enabled is False
     assert c.web_ingest_url == "http://localhost:8960/ingest"
     assert c.web_port == 8960
+
+
+def test_autostart_defaults_true(monkeypatch):
+    for k in ("CAPTURE_AUTOSTART", "RECOGNIZE_AUTOSTART"):
+        monkeypatch.delenv(k, raising=False)
+    import common.config as cfg
+    importlib.reload(cfg)
+    c = cfg.load_config()
+    assert c.capture_autostart is True and c.recognize_autostart is True
+
+
+def test_autostart_env_off(monkeypatch):
+    import common.config as cfg
+    monkeypatch.setenv("CAPTURE_AUTOSTART", "0")
+    monkeypatch.setenv("RECOGNIZE_AUTOSTART", "0")
+    importlib.reload(cfg)
+    try:
+        c = cfg.load_config()
+        assert c.capture_autostart is False and c.recognize_autostart is False
+    finally:
+        # Restore module defaults so later tests aren't affected by the reload.
+        monkeypatch.delenv("CAPTURE_AUTOSTART", raising=False)
+        monkeypatch.delenv("RECOGNIZE_AUTOSTART", raising=False)
+        importlib.reload(cfg)

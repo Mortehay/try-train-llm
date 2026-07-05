@@ -55,3 +55,14 @@ def test_metrics_counts(fake_embedder, reference, me_frame, other_frame, noface_
     assert m["frames_processed"] == 3
     assert m["me_detections"] == 1
     assert m["no_face_frames"] == 1
+
+
+def test_control_toggles_and_status_reports(fake_embedder, reference):
+    client, _ = _client(fake_embedder, reference)
+    r = client.post("/control", json={"capture": False, "recognize": False})
+    assert r.json() == {"capture": False, "recognize": False}
+    assert client.get("/status").json()["capture"] is False
+    r2 = client.post("/control", json={"capture": True})  # recognize left unchanged
+    body = r2.json()
+    assert body["capture"] is True and body["recognize"] is False
+    assert client.get("/status").json()["recognize"] is False

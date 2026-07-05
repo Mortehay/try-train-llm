@@ -45,21 +45,25 @@ def create_app(recognizer: Optional[Recognizer] = None,
 
     app = FastAPI(title="recognize-me recognizer")
     app.state.recognizer = recognizer
-    app.state.loop = None
+
+    # The loop is always built (so /control and /status can report its flags); the
+    # background thread only starts when start_loop is set. Initial flags come from
+    # config so `make serve` auto-starts and the dashboard can start OFF.
+    source = frame_source or WebcamFrameSource(index=config.camera_index)
+    trigger = None
+    if config.vlm_enabled:
+        trigger = DescribeTrigger(
+            client=VLMClient(config.vlm_url),
+            on_result=recognizer.set_description,
+            interval=config.describe_interval,
+        )
+    loop = CaptureLoop(recognizer, source, fps=config.fps, trigger=trigger,
+                       reconnect=True,
+                       capture_enabled=config.capture_autostart,
+                       recognize_enabled=config.recognize_autostart)
+    app.state.loop = loop
 
     if start_loop:
-        source = frame_source or WebcamFrameSource(index=config.camera_index)
-        trigger = None
-        if config.vlm_enabled:
-            trigger = DescribeTrigger(
-                client=VLMClient(config.vlm_url),
-                on_result=recognizer.set_description,
-                interval=config.describe_interval,
-            )
-        loop = CaptureLoop(recognizer, source, fps=config.fps, trigger=trigger,
-                           reconnect=True)
-        app.state.loop = loop
-
         @app.on_event("startup")
         def _startup() -> None:
             loop.start()
@@ -68,13 +72,29 @@ def create_app(recognizer: Optional[Recognizer] = None,
         def _shutdown() -> None:
             loop.stop()
 
+    def _control_state() -> dict:
+        lp = app.state.loop
+        if lp is None:
+            return {"capture": False, "recognize": False}
+        return {"capture": lp.capture_enabled, "recognize": lp.recognize_enabled}
+
     @app.get("/healthz")
     def healthz() -> dict:
         return {"status": "ok"}
 
     @app.get("/status")
     def status() -> dict:
-        return app.state.recognizer.status()
+        return {**app.state.recognizer.status(), **_control_state()}
+
+    @app.post("/control")
+    def control(patch: dict) -> dict:
+        lp = app.state.loop
+        if lp is not None:
+            if "capture" in patch:
+                lp.capture_enabled = bool(patch["capture"])
+            if "recognize" in patch:
+                lp.recognize_enabled = bool(patch["recognize"])
+        return _control_state()
 
     @app.get("/predict")
     def predict_endpoint() -> dict:
