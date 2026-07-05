@@ -37,4 +37,18 @@ describe("ControlToggles", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Video Capture")).toHaveAttribute("aria-pressed", "false"));
   });
+
+  it("clears the optimistic override once the health poll catches up", async () => {
+    const postControl = vi.fn(async () => ({ capture: true, recognize: false }));
+    const { rerender } = render(
+      <ControlToggles recognizer={rec({ capture: false })} postControl={postControl} />);
+    fireEvent.click(screen.getByLabelText("Video Capture"));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Video Capture")).toHaveAttribute("aria-pressed", "true"));
+    // health poll now reports capture on -> pending should clear and health drives
+    rerender(<ControlToggles recognizer={rec({ capture: true })} postControl={postControl} />);
+    // a later health update back to off must be honored (proves pending was cleared)
+    rerender(<ControlToggles recognizer={rec({ capture: false })} postControl={postControl} />);
+    expect(screen.getByLabelText("Video Capture")).toHaveAttribute("aria-pressed", "false");
+  });
 });

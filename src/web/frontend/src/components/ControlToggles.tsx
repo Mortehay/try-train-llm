@@ -38,7 +38,9 @@ export function ControlToggles({
     } catch {
       setPending((p) => {
         const next = { ...p };
-        for (const k of Object.keys(patch) as (keyof ControlState)[]) delete next[k];
+        for (const k of Object.keys(patch) as (keyof ControlState)[]) {
+          if (next[k] === patch[k]) delete next[k];
+        }
         return next;
       });
     }
