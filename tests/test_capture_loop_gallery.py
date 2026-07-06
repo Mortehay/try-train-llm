@@ -24,7 +24,8 @@ class _RecNotMe:
 def _patch(monkeypatch):
     detections = []
     monkeypatch.setattr("recognizer.capture_loop.telemetry.push_event", lambda p: None)
-    monkeypatch.setattr("recognizer.capture_loop.telemetry.push_frame", lambda f: None)
+    monkeypatch.setattr("recognizer.capture_loop.telemetry.push_frame",
+                        lambda f, boxes=None: None)
     monkeypatch.setattr("recognizer.capture_loop.telemetry.push_detection",
                         lambda jpeg, desc, conf: detections.append((jpeg, desc, conf)))
     monkeypatch.setattr("recognizer.capture_loop.encode_thumbnail", lambda frame: "thumb")

@@ -19,7 +19,8 @@ class _Rec:
 def _patch(monkeypatch):
     events, frames = [], []
     monkeypatch.setattr("recognizer.capture_loop.telemetry.push_event", events.append)
-    monkeypatch.setattr("recognizer.capture_loop.telemetry.push_frame", frames.append)
+    monkeypatch.setattr("recognizer.capture_loop.telemetry.push_frame",
+                        lambda jpeg, boxes=None: frames.append(jpeg))
     monkeypatch.setattr("recognizer.capture_loop.encode_thumbnail", lambda frame: "thumb")
     return events, frames
 

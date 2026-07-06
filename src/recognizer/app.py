@@ -14,6 +14,7 @@ from common.artifact import load_artifact
 from common.config import Config, load_config
 from common.embedder import InsightFaceEmbedder
 from common.frames import FrameSource, WebcamFrameSource
+from common.object_detector import YoloObjectDetector
 from recognizer.capture_loop import CaptureLoop
 from recognizer.core import Recognizer
 from recognizer.describe_trigger import DescribeTrigger
@@ -57,10 +58,13 @@ def create_app(recognizer: Optional[Recognizer] = None,
             on_result=recognizer.set_description,
             interval=config.describe_interval,
         )
+    detector = YoloObjectDetector(Path(config.models_dir) / "yolov8n.onnx")
     loop = CaptureLoop(recognizer, source, fps=config.fps, trigger=trigger,
                        reconnect=True,
                        capture_enabled=config.capture_autostart,
-                       recognize_enabled=config.recognize_autostart)
+                       recognize_enabled=config.recognize_autostart,
+                       detector=detector,
+                       detect_enabled=config.detect_autostart)
     app.state.loop = loop
 
     if start_loop:
@@ -75,8 +79,9 @@ def create_app(recognizer: Optional[Recognizer] = None,
     def _control_state() -> dict:
         lp = app.state.loop
         if lp is None:
-            return {"capture": False, "recognize": False}
-        return {"capture": lp.capture_enabled, "recognize": lp.recognize_enabled}
+            return {"capture": False, "recognize": False, "detect": False}
+        return {"capture": lp.capture_enabled, "recognize": lp.recognize_enabled,
+                "detect": lp.detect_enabled}
 
     @app.get("/healthz")
     def healthz() -> dict:
@@ -94,6 +99,8 @@ def create_app(recognizer: Optional[Recognizer] = None,
                 lp.capture_enabled = bool(patch["capture"])
             if "recognize" in patch:
                 lp.recognize_enabled = bool(patch["recognize"])
+            if "detect" in patch:
+                lp.detect_enabled = bool(patch["detect"])
         return _control_state()
 
     @app.get("/predict")
