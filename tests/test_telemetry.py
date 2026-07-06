@@ -98,3 +98,29 @@ def test_handler_skips_feedback_loop_loggers():
     handler.emit(rec)
     assert client._drain_once(0.05) is False   # nothing enqueued
     assert seen == []
+
+
+def test_detection_envelope_shape():
+    from common.telemetry import detection_envelope
+    env = detection_envelope("recognizer", "AABB", "at a desk", 0.82, ts=4.0)
+    assert env == {"type": "detection", "ts": 4.0, "source": "recognizer",
+                   "jpeg_b64": "AABB", "description": "at a desk", "confidence": 0.82}
+
+
+def test_push_detection_noop_when_unconfigured():
+    tel.reset()
+    tel.push_detection("AABB", None, 0.5)   # must not raise
+
+
+def test_configure_enables_push_detection():
+    seen = []
+    tel.reset()
+    tel.configure("recognizer", ingest_url="http://x/ingest", enabled=True,
+                  clock=lambda: 9.0)
+    tel._client.stop()
+    tel._client.transport = seen.append
+    tel.push_detection("AABB", "hi", 0.7)
+    assert tel._client._drain_once(0.1)
+    assert seen[0] == {"type": "detection", "ts": 9.0, "source": "recognizer",
+                       "jpeg_b64": "AABB", "description": "hi", "confidence": 0.7}
+    tel.reset()

@@ -40,3 +40,14 @@ def test_unknown_type_ignored():
     c.record({"type": "bogus"})
     snap = c.snapshot()
     assert snap["logs"] == [] and snap["events"] == [] and snap["frame"] is None
+
+
+def test_detections_retained_capped_and_in_snapshot():
+    from web.collector import Collector
+    c = Collector()
+    for i in range(25):
+        c.record({"type": "detection", "ts": i, "jpeg_b64": "x",
+                  "description": None, "confidence": 0.5})
+    snap = c.snapshot()
+    assert len(snap["detections"]) == 20
+    assert snap["detections"][-1]["ts"] == 24   # newest kept, oldest evicted

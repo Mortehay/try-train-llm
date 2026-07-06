@@ -95,4 +95,26 @@ describe("useTelemetrySocket", () => {
     expect(sockets[0].closed).toBe(true);
     expect(() => sockets[0].emit(ev(9))).not.toThrow();
   });
+
+  it("prepends detection messages and caps at 20", () => {
+    const { view, sockets } = setup();
+    act(() => {
+      for (let i = 0; i < 25; i++)
+        sockets[0].emit({ type: "detection", ts: i, source: "recognizer",
+                          jpeg_b64: "x", description: null, confidence: 0.5 });
+    });
+    expect(view.result.current.detections).toHaveLength(20);
+    expect(view.result.current.detections[0].ts).toBe(24); // newest first
+  });
+
+  it("populates detections from a snapshot", () => {
+    const { view, sockets } = setup();
+    act(() => sockets[0].emit({
+      type: "snapshot", events: [], logs: [], frame: null,
+      detections: [{ type: "detection", ts: 1, source: "recognizer",
+                     jpeg_b64: "a", description: "hi", confidence: 0.8 }],
+    }));
+    expect(view.result.current.detections).toHaveLength(1);
+    expect(view.result.current.detections[0].description).toBe("hi");
+  });
 });

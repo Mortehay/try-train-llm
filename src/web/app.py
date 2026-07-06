@@ -13,7 +13,7 @@ from web.collector import Collector
 from web.health import HealthAggregator
 
 _FRONTEND_DIST = Path(__file__).parent / "frontend" / "dist"
-_ALLOWED = {"log", "event", "frame"}
+_ALLOWED = {"log", "event", "frame", "detection"}
 
 # Served only when no built bundle is present (local pytest / `make web-dev`).
 # The real UI lives in React; keep this a bare shell so it can never drift.

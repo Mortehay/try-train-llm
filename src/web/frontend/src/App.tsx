@@ -6,6 +6,7 @@ import { ControlToggles, type ControlState } from "./components/ControlToggles";
 import { CameraPane } from "./components/CameraPane";
 import { EventsPane } from "./components/EventsPane";
 import { LogsPane } from "./components/LogsPane";
+import { GalleryStrip } from "./components/GalleryStrip";
 
 async function postControl(patch: Partial<ControlState>): Promise<ControlState> {
   const resp = await fetch("/control", {
@@ -18,7 +19,7 @@ async function postControl(patch: Partial<ControlState>): Promise<ControlState> 
 }
 
 export default function App() {
-  const { status, events, logs, frame } = useTelemetrySocket();
+  const { status, events, logs, frame, detections } = useTelemetrySocket();
   const { services } = useHealth();
   const recognizer = services.find((s) => s.name === "recognizer");
   const latest = events[0] ?? null;
@@ -28,11 +29,12 @@ export default function App() {
         <ControlToggles recognizer={recognizer} postControl={postControl} />
       </Header>
       <HealthBar services={services} />
-      <div className="grid grid-cols-[260px_1fr_1fr] gap-[10px] p-[10px] h-[calc(100vh-46px-32px)] box-border">
+      <div className="grid grid-cols-[260px_1fr_1fr] gap-[10px] p-[10px] h-[calc(100vh-46px-32px-120px)] box-border">
         <CameraPane frame={frame} latest={latest} />
         <EventsPane events={events} />
         <LogsPane logs={logs} />
       </div>
+      <GalleryStrip detections={detections} />
     </div>
   );
 }
