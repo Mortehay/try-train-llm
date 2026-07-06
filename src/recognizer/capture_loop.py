@@ -21,7 +21,8 @@ class CaptureLoop:
     def __init__(self, recognizer: Recognizer, source: FrameSource, fps: float = 2.0,
                  trigger=None, reconnect: bool = False,
                  backoff=(1.0, 2.0, 5.0, 10.0),
-                 capture_enabled: bool = True, recognize_enabled: bool = True):
+                 capture_enabled: bool = True, recognize_enabled: bool = True,
+                 detector=None, detect_enabled: bool = False):
         self.recognizer = recognizer
         self.source = source
         self.interval = 1.0 / fps if fps > 0 else 0.0
@@ -35,6 +36,8 @@ class CaptureLoop:
         # (outer loop); ``recognize_enabled`` gates per-frame recognition (inner).
         self.capture_enabled = capture_enabled
         self.recognize_enabled = recognize_enabled
+        self.detector = detector
+        self.detect_enabled = detect_enabled
         self._idle_poll = 0.2
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -85,7 +88,10 @@ class CaptureLoop:
             produced = True
             if self._thumb.due():
                 try:
-                    telemetry.push_frame(encode_thumbnail(frame))
+                    boxes = None
+                    if self.detect_enabled and self.detector is not None:
+                        boxes = self.detector.detect(frame)
+                    telemetry.push_frame(encode_thumbnail(frame), boxes)
                 except Exception:
                     pass  # skip a bad frame; never break the loop
             if self.recognize_enabled:

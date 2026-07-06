@@ -4,6 +4,7 @@ import type { ServiceHealth } from "../health";
 export interface ControlState {
   capture: boolean;
   recognize: boolean;
+  detect: boolean;
 }
 
 export function ControlToggles({
@@ -16,20 +17,23 @@ export function ControlToggles({
   const up = !!recognizer?.up;
   const healthCapture = !!recognizer?.capture;
   const healthRecognize = !!recognizer?.recognize;
+  const healthDetect = !!recognizer?.detect;
 
   // Optimistic overrides, held per field until the health poll confirms them.
   const [pending, setPending] = useState<Partial<ControlState>>({});
   const capture = pending.capture ?? healthCapture;
   const recognize = pending.recognize ?? healthRecognize;
+  const detect = pending.detect ?? healthDetect;
 
   useEffect(() => {
     setPending((p) => {
       const next = { ...p };
       if (p.capture !== undefined && healthCapture === p.capture) delete next.capture;
       if (p.recognize !== undefined && healthRecognize === p.recognize) delete next.recognize;
+      if (p.detect !== undefined && healthDetect === p.detect) delete next.detect;
       return next;
     });
-  }, [healthCapture, healthRecognize]);
+  }, [healthCapture, healthRecognize, healthDetect]);
 
   const toggle = async (patch: Partial<ControlState>) => {
     setPending((p) => ({ ...p, ...patch }));
@@ -52,6 +56,8 @@ export function ControlToggles({
               onClick={() => toggle({ capture: !capture })} />
       <Toggle label="AI Recognizer" on={recognize} disabled={!up || !capture}
               onClick={() => toggle({ recognize: !recognize })} />
+      <Toggle label="Object detection" on={detect} disabled={!up || !capture}
+              onClick={() => toggle({ detect: !detect })} />
     </div>
   );
 }

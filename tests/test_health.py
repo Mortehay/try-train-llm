@@ -42,7 +42,7 @@ def test_all_services_up():
     report = asyncio.run(agg.gather(3))
     svc = {s["name"]: s for s in report["services"]}
     assert svc["recognizer"] == {"name": "recognizer", "up": True, "ready": True,
-                                 "capture": False, "recognize": False,
+                                 "capture": False, "recognize": False, "detect": False,
                                  "frames_processed": 5, "me_detections": 2,
                                  "threshold": 0.35}
     assert svc["vlm"] == {"name": "vlm", "up": True, "model_ready": True}

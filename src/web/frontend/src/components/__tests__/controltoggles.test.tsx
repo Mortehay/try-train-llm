@@ -20,7 +20,7 @@ describe("ControlToggles", () => {
   });
 
   it("posts the flipped field and optimistically updates on click", async () => {
-    const postControl = vi.fn(async () => ({ capture: true, recognize: false }));
+    const postControl = vi.fn(async () => ({ capture: true, recognize: false, detect: false }));
     render(<ControlToggles recognizer={rec({ capture: false })} postControl={postControl} />);
     fireEvent.click(screen.getByLabelText("Video Capture"));
     expect(postControl).toHaveBeenCalledWith({ capture: true });
@@ -39,7 +39,7 @@ describe("ControlToggles", () => {
   });
 
   it("clears the optimistic override once the health poll catches up", async () => {
-    const postControl = vi.fn(async () => ({ capture: true, recognize: false }));
+    const postControl = vi.fn(async () => ({ capture: true, recognize: false, detect: false }));
     const { rerender } = render(
       <ControlToggles recognizer={rec({ capture: false })} postControl={postControl} />);
     fireEvent.click(screen.getByLabelText("Video Capture"));
@@ -50,5 +50,20 @@ describe("ControlToggles", () => {
     // a later health update back to off must be honored (proves pending was cleared)
     rerender(<ControlToggles recognizer={rec({ capture: false })} postControl={postControl} />);
     expect(screen.getByLabelText("Video Capture")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("renders an Object detection switch, disabled when capture is off", () => {
+    render(<ControlToggles recognizer={{ name: "recognizer", up: true, capture: false }}
+                           postControl={vi.fn(async () => ({ capture: false, recognize: false, detect: false }))} />);
+    const t = screen.getByRole("button", { name: "Object detection" });
+    expect(t).toBeDisabled();
+  });
+
+  it("posts {detect} when the Object detection switch is clicked", async () => {
+    const postControl = vi.fn(async () => ({ capture: true, recognize: false, detect: true }));
+    render(<ControlToggles recognizer={{ name: "recognizer", up: true, capture: true, detect: false }}
+                           postControl={postControl} />);
+    screen.getByRole("button", { name: "Object detection" }).click();
+    expect(postControl).toHaveBeenCalledWith({ detect: true });
   });
 });

@@ -22,8 +22,11 @@ def event_envelope(source: str, *, is_me: bool, confidence: float, distance: flo
             "description": description}
 
 
-def frame_envelope(source: str, jpeg_b64: str, ts: float) -> dict:
-    return {"type": "frame", "ts": ts, "source": source, "jpeg_b64": jpeg_b64}
+def frame_envelope(source: str, jpeg_b64: str, ts: float, boxes=None) -> dict:
+    env = {"type": "frame", "ts": ts, "source": source, "jpeg_b64": jpeg_b64}
+    if boxes:
+        env["boxes"] = boxes
+    return env
 
 
 def detection_envelope(source: str, jpeg_b64: str, description: Optional[str],
@@ -129,10 +132,10 @@ def push_event(pred: Prediction) -> None:
                                 ts=_clock()))
 
 
-def push_frame(jpeg_b64: str) -> None:
+def push_frame(jpeg_b64: str, boxes=None) -> None:
     if _client is None:
         return
-    _client.send(frame_envelope(_source, jpeg_b64, _clock()))
+    _client.send(frame_envelope(_source, jpeg_b64, _clock(), boxes))
 
 
 def push_detection(jpeg_b64: str, description: Optional[str], confidence: float) -> None:

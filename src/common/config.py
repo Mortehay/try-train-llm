@@ -50,6 +50,7 @@ class Config:
     # UI toggles start OFF; `make serve` leaves them on.
     capture_autostart: bool = _bool("CAPTURE_AUTOSTART", True)
     recognize_autostart: bool = _bool("RECOGNIZE_AUTOSTART", True)
+    detect_autostart: bool = _bool("DETECT_AUTOSTART", False)
 
     # Serving
     host: str = os.environ.get("HOST", "0.0.0.0")

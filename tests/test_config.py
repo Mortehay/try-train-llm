@@ -36,3 +36,16 @@ def test_autostart_env_off(monkeypatch):
         monkeypatch.delenv("CAPTURE_AUTOSTART", raising=False)
         monkeypatch.delenv("RECOGNIZE_AUTOSTART", raising=False)
         importlib.reload(cfg)
+
+
+def test_detect_autostart_defaults_false_and_reads_env(monkeypatch):
+    import importlib
+    import common.config as config
+    monkeypatch.delenv("DETECT_AUTOSTART", raising=False)
+    importlib.reload(config)
+    assert config.Config().detect_autostart is False
+    monkeypatch.setenv("DETECT_AUTOSTART", "1")
+    importlib.reload(config)
+    assert config.Config().detect_autostart is True
+    monkeypatch.delenv("DETECT_AUTOSTART", raising=False)
+    importlib.reload(config)

@@ -60,6 +60,7 @@ class HealthAggregator:
                 "ready": bool(status.get("ready", False)),
                 "capture": bool(status.get("capture", False)),
                 "recognize": bool(status.get("recognize", False)),
+                "detect": bool(status.get("detect", False)),
                 "frames_processed": metrics.get("frames_processed", 0),
                 "me_detections": metrics.get("me_detections", 0),
                 "threshold": metrics.get("threshold"),

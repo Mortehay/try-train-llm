@@ -100,6 +100,15 @@ def test_handler_skips_feedback_loop_loggers():
     assert seen == []
 
 
+def test_frame_envelope_includes_boxes_only_when_present():
+    from common.telemetry import frame_envelope
+    plain = frame_envelope("recognizer", "AABB", ts=1.0)
+    assert plain == {"type": "frame", "ts": 1.0, "source": "recognizer", "jpeg_b64": "AABB"}
+    boxed = frame_envelope("recognizer", "AABB", ts=1.0,
+                           boxes=[{"bbox": [0.1, 0.1, 0.2, 0.2], "label": "cup", "confidence": 0.7}])
+    assert boxed["boxes"] == [{"bbox": [0.1, 0.1, 0.2, 0.2], "label": "cup", "confidence": 0.7}]
+
+
 def test_detection_envelope_shape():
     from common.telemetry import detection_envelope
     env = detection_envelope("recognizer", "AABB", "at a desk", 0.82, ts=4.0)
