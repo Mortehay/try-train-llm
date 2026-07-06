@@ -117,4 +117,25 @@ describe("useTelemetrySocket", () => {
     expect(view.result.current.detections).toHaveLength(1);
     expect(view.result.current.detections[0].description).toBe("hi");
   });
+
+  it("hydrates learning from snapshot and updates on learning messages", () => {
+    const { view, sockets } = setup();
+    const learned = { gallery_size: 3, committed: 1, metric: 0.5, has_learned_file: true };
+    act(() => sockets[0].emit({
+      type: "snapshot", events: [], logs: [], frame: null, detections: [],
+      learning: {
+        type: "learning", ts: 1, source: "recognizer", learn_enabled: true,
+        studying: false, pending: [], negatives: 0, learned,
+      },
+    }));
+    expect(view.result.current.learning?.learned.committed).toBe(1);
+
+    act(() => sockets[0].emit({
+      type: "learning", ts: 2, source: "recognizer", learn_enabled: true,
+      studying: true, pending: [{ id: "s1", thumb: "x", confidence: 0.9, novelty: 0.2 }],
+      negatives: 4, learned,
+    }));
+    expect(view.result.current.learning?.studying).toBe(true);
+    expect(view.result.current.learning?.pending.length).toBe(1);
+  });
 });

@@ -42,15 +42,47 @@ export interface DetectionItem {
   confidence: number;
 }
 
+export interface PendingSample {
+  id: string;
+  thumb: string;
+  confidence: number;
+  novelty: number;
+}
+
+export interface LearnedStats {
+  gallery_size: number;
+  committed: number;
+  metric: number;
+  has_learned_file: boolean;
+}
+
+export interface LearningItem {
+  type: "learning";
+  ts: number;
+  source: string;
+  learn_enabled: boolean;
+  studying: boolean;
+  pending: PendingSample[];
+  negatives: number;
+  learned: LearnedStats;
+}
+
 export interface Snapshot {
   type: "snapshot";
   events: Prediction[];
   logs: LogItem[];
   frame: FrameItem | null;
   detections: DetectionItem[];
+  learning: LearningItem | null;
 }
 
-export type WsMessage = Prediction | LogItem | FrameItem | DetectionItem | Snapshot;
+export type WsMessage =
+  | Prediction
+  | LogItem
+  | FrameItem
+  | DetectionItem
+  | LearningItem
+  | Snapshot;
 
 export interface MetricSample {
   ts: number;

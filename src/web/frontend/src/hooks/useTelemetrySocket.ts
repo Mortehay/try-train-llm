@@ -3,6 +3,7 @@ import type {
   ConnStatus,
   DetectionItem,
   FrameItem,
+  LearningItem,
   LogItem,
   Prediction,
   WsMessage,
@@ -24,6 +25,7 @@ export interface TelemetryState {
   logs: LogItem[];
   frame: FrameItem | null;
   detections: DetectionItem[];
+  learning: LearningItem | null;
 }
 
 export function useTelemetrySocket(
@@ -34,6 +36,7 @@ export function useTelemetrySocket(
   const [logs, setLogs] = useState<LogItem[]>([]);
   const [frame, setFrame] = useState<FrameItem | null>(null);
   const [detections, setDetections] = useState<DetectionItem[]>([]);
+  const [learning, setLearning] = useState<LearningItem | null>(null);
 
   useEffect(() => {
     // Resolve the default INSIDE the effect. A default parameter would be a
@@ -52,6 +55,7 @@ export function useTelemetrySocket(
           setLogs((msg.logs ?? []).slice(-MAX_LOGS));
           setFrame(msg.frame ?? null);
           setDetections((msg.detections ?? []).slice(-MAX_DETECTIONS).reverse());
+          setLearning(msg.learning ?? null);
           break;
         case "event":
           setEvents((prev) => [msg, ...prev].slice(0, MAX_EVENTS));
@@ -64,6 +68,9 @@ export function useTelemetrySocket(
           break;
         case "detection":
           setDetections((prev) => [msg, ...prev].slice(0, MAX_DETECTIONS));
+          break;
+        case "learning":
+          setLearning(msg);
           break;
       }
     };
@@ -111,5 +118,5 @@ export function useTelemetrySocket(
     };
   }, [makeSocket]);
 
-  return { status, events, logs, frame, detections };
+  return { status, events, logs, frame, detections, learning };
 }
