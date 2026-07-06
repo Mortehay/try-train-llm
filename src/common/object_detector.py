@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections import Counter
 from typing import List, Optional, Protocol, TypedDict
 
 import numpy as np
@@ -50,6 +51,18 @@ class FakeObjectDetector:
 
     def detect(self, frame: np.ndarray) -> List[Detection]:
         return list(self._detections)
+
+
+def summarize_detections(boxes) -> str:
+    """Aggregate a detection list into a compact label summary, e.g.
+    ``"2× person, 1× bus"`` (counts, ordered by count desc then label asc);
+    ``"none"`` for an empty list."""
+    if not boxes:
+        return "none"
+    counts = Counter(b["label"] for b in boxes)
+    parts = [f"{n}× {label}" for label, n in
+             sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+    return ", ".join(parts)
 
 
 def letterbox_params(w: int, h: int, size: int):

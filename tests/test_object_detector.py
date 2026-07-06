@@ -110,3 +110,23 @@ def test_postprocess_keeps_overlapping_different_classes():
     dets = postprocess(out, 1.0, 0.0, 0.0, 640, 640, 0.35, 0.45, 20)
     labels = sorted(d["label"] for d in dets)
     assert labels == ["person", "tie"]   # both survive class-aware NMS
+
+
+def test_summarize_detections_empty():
+    from common.object_detector import summarize_detections
+    assert summarize_detections([]) == "none"
+
+
+def test_summarize_detections_counts_and_orders():
+    from common.object_detector import summarize_detections
+    boxes = [
+        {"bbox": [0, 0, 0, 0], "label": "person", "confidence": 0.9},
+        {"bbox": [0, 0, 0, 0], "label": "bus", "confidence": 0.8},
+        {"bbox": [0, 0, 0, 0], "label": "person", "confidence": 0.7},
+    ]
+    assert summarize_detections(boxes) == "2× person, 1× bus"
+
+
+def test_summarize_detections_single():
+    from common.object_detector import summarize_detections
+    assert summarize_detections([{"bbox": [0, 0, 0, 0], "label": "cup", "confidence": 0.5}]) == "1× cup"

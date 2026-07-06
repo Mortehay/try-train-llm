@@ -8,6 +8,7 @@ running. ``clock`` and ``executor`` are injectable for deterministic tests.
 """
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -16,6 +17,8 @@ from typing import Callable, Optional
 import numpy as np
 
 from common.matching import Prediction
+
+_log = logging.getLogger("recognizer")
 
 
 class DescribeTrigger:
@@ -51,8 +54,9 @@ class DescribeTrigger:
             text = self.client.describe(frame)
             if text:
                 self.on_result(text)
+                _log.info("describe: %s", text)
         except Exception as exc:  # never let a describe failure kill the loop
-            print(f"[!] describe failed: {exc}")
+            _log.warning("describe failed: %s", exc)
         finally:
             with self._lock:
                 self._in_flight = False
