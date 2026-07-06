@@ -17,7 +17,7 @@ from web.health import HealthAggregator
 from web.metrics import MetricsSampler
 
 _FRONTEND_DIST = Path(__file__).parent / "frontend" / "dist"
-_ALLOWED = {"log", "event", "frame", "detection"}
+_ALLOWED = {"log", "event", "frame", "detection", "learning"}
 
 # Served only when no built bundle is present (local pytest / `make web-dev`).
 # The real UI lives in React; keep this a bare shell so it can never drift.
@@ -115,6 +115,20 @@ def create_app(collector: Optional[Collector] = None,
     async def control(patch: dict) -> dict:
         try:
             return await aggregator.post_control(patch)
+        except Exception:
+            raise HTTPException(status_code=502, detail="recognizer unreachable")
+
+    @app.post("/learn/commit")
+    async def learn_commit(body: dict) -> dict:
+        try:
+            return await aggregator.forward_post("/learn/commit", body)
+        except Exception:
+            raise HTTPException(status_code=502, detail="recognizer unreachable")
+
+    @app.post("/learn/discard")
+    async def learn_discard(body: dict) -> dict:
+        try:
+            return await aggregator.forward_post("/learn/discard", body)
         except Exception:
             raise HTTPException(status_code=502, detail="recognizer unreachable")
 

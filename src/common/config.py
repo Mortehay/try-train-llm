@@ -51,6 +51,10 @@ class Config:
     capture_autostart: bool = _bool("CAPTURE_AUTOSTART", True)
     recognize_autostart: bool = _bool("RECOGNIZE_AUTOSTART", True)
     detect_autostart: bool = _bool("DETECT_AUTOSTART", False)
+    learn_autostart: bool = _bool("LEARN_AUTOSTART", False)
+    learn_gallery_threshold: float = _float("LEARN_GALLERY_THRESHOLD", 0.25)
+    learn_novelty_threshold: float = _float("LEARN_NOVELTY_THRESHOLD", 0.10)
+    learn_negative_threshold: float = _float("LEARN_NEGATIVE_THRESHOLD", 0.6)
 
     # Serving
     host: str = os.environ.get("HOST", "0.0.0.0")

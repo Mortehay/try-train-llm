@@ -5,6 +5,7 @@ export interface ControlState {
   capture: boolean;
   recognize: boolean;
   detect: boolean;
+  learn: boolean;
 }
 
 export function ControlToggles({
@@ -18,12 +19,14 @@ export function ControlToggles({
   const healthCapture = !!recognizer?.capture;
   const healthRecognize = !!recognizer?.recognize;
   const healthDetect = !!recognizer?.detect;
+  const healthLearn = !!recognizer?.learn;
 
   // Optimistic overrides, held per field until the health poll confirms them.
   const [pending, setPending] = useState<Partial<ControlState>>({});
   const capture = pending.capture ?? healthCapture;
   const recognize = pending.recognize ?? healthRecognize;
   const detect = pending.detect ?? healthDetect;
+  const learn = pending.learn ?? healthLearn;
 
   useEffect(() => {
     setPending((p) => {
@@ -31,9 +34,10 @@ export function ControlToggles({
       if (p.capture !== undefined && healthCapture === p.capture) delete next.capture;
       if (p.recognize !== undefined && healthRecognize === p.recognize) delete next.recognize;
       if (p.detect !== undefined && healthDetect === p.detect) delete next.detect;
+      if (p.learn !== undefined && healthLearn === p.learn) delete next.learn;
       return next;
     });
-  }, [healthCapture, healthRecognize, healthDetect]);
+  }, [healthCapture, healthRecognize, healthDetect, healthLearn]);
 
   const toggle = async (patch: Partial<ControlState>) => {
     setPending((p) => ({ ...p, ...patch }));
@@ -58,6 +62,8 @@ export function ControlToggles({
               onClick={() => toggle({ recognize: !recognize })} />
       <Toggle label="Object detection" on={detect} disabled={!up || !capture}
               onClick={() => toggle({ detect: !detect })} />
+      <Toggle label="Adaptive learning" on={learn} disabled={!up || !capture || !recognize}
+              onClick={() => toggle({ learn: !learn })} />
     </div>
   );
 }

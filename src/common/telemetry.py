@@ -35,6 +35,10 @@ def detection_envelope(source: str, jpeg_b64: str, description: Optional[str],
             "description": description, "confidence": confidence}
 
 
+def learning_envelope(source: str, state: dict, ts: float) -> dict:
+    return {"type": "learning", "ts": ts, "source": source, **state}
+
+
 class TelemetryClient:
     def __init__(self, transport: Callable[[dict], None], max_queue: int = 256):
         self.transport = transport
@@ -142,6 +146,12 @@ def push_detection(jpeg_b64: str, description: Optional[str], confidence: float)
     if _client is None:
         return
     _client.send(detection_envelope(_source, jpeg_b64, description, confidence, _clock()))
+
+
+def push_learning(state: dict) -> None:
+    if _client is None:
+        return
+    _client.send(learning_envelope(_source, state, _clock()))
 
 
 def reset() -> None:

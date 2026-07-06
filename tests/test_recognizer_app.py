@@ -1,7 +1,12 @@
+import numpy as np
 from fastapi.testclient import TestClient
+from pathlib import Path
 
+from common.config import Config
+from common.matching import Reference
 from recognizer.app import create_app
 from recognizer.core import Recognizer
+from recognizer.learning import save_learned
 
 
 def _client(fake_embedder, reference):
@@ -60,7 +65,8 @@ def test_metrics_counts(fake_embedder, reference, me_frame, other_frame, noface_
 def test_control_toggles_and_status_reports(fake_embedder, reference):
     client, _ = _client(fake_embedder, reference)
     r = client.post("/control", json={"capture": False, "recognize": False})
-    assert r.json() == {"capture": False, "recognize": False, "detect": False}
+    assert r.json() == {"capture": False, "recognize": False, "detect": False,
+                        "learn": False}
     assert client.get("/status").json()["capture"] is False
     r2 = client.post("/control", json={"capture": True})  # recognize left unchanged
     body = r2.json()
@@ -73,3 +79,80 @@ def test_control_toggles_detect(fake_embedder, reference):
     assert client.post("/control", json={"detect": True}).json()["detect"] is True
     assert client.get("/status").json()["detect"] is True
     assert client.post("/control", json={"detect": False}).json()["detect"] is False
+
+
+class _FakeEmbedder:
+    def embed(self, frame):
+        return None
+
+
+def _app(tmp_path):
+    rec = Recognizer(_FakeEmbedder(), Reference(np.eye(4, dtype=np.float32)),
+                     threshold=0.35)
+
+    class _Src:
+        def __iter__(self):
+            return iter(())
+
+        def close(self):
+            pass
+
+    cfg = Config()
+    object.__setattr__(cfg, "models_dir", str(tmp_path))
+    return create_app(recognizer=rec, frame_source=_Src(), config=cfg,
+                      start_loop=False)
+
+
+def test_control_toggles_learn(tmp_path):
+    client = TestClient(_app(tmp_path))
+    body = client.post("/control", json={"learn": True}).json()
+    assert body["learn"] is True
+    assert client.get("/status").json()["learn"] is True
+
+
+def test_learn_discard_all_returns_snapshot(tmp_path):
+    client = TestClient(_app(tmp_path))
+    snap = client.post("/learn/discard", json={}).json()
+    assert snap["pending"] == []
+    assert "learned" in snap and "gallery_size" in snap["learned"]
+
+
+def test_learn_commit_empty_ok(tmp_path):
+    client = TestClient(_app(tmp_path))
+    snap = client.post("/learn/commit", json={"accept": []}).json()
+    assert snap["learned"]["committed"] == 0
+
+
+def test_startup_loads_learned_file(tmp_path):
+    """Verify that create_app pre-merges learned embeddings if dim matches."""
+    # Save learned file with 2 embeddings of dim 4
+    learned_embs = np.eye(4, dtype=np.float32)[:2]
+    save_learned(str(tmp_path / "me-v1.learned.npz"), learned_embs, None)
+
+    # Create app with the learned file
+    client = TestClient(_app(tmp_path))
+
+    # Get snapshot after app startup
+    snap = client.post("/learn/commit", json={"accept": []}).json()
+
+    # Assert learned embeddings were pre-merged
+    assert snap["learned"]["committed"] == 2
+    assert snap["learned"]["gallery_size"] == 6  # 4 base rows + 2 learned
+
+
+def test_startup_skips_dim_mismatch_learned_file(tmp_path):
+    """Verify that create_app skips learned file if embedding dim doesn't match."""
+    # Save learned file with 2 embeddings of WRONG dim (5 instead of 4)
+    learned_embs = np.eye(5, dtype=np.float32)[:2]
+    save_learned(str(tmp_path / "me-v1.learned.npz"), learned_embs, None)
+
+    # Create app; should skip the mismatched file without crashing
+    client = TestClient(_app(tmp_path))
+
+    # Get snapshot after app startup
+    snap = client.post("/learn/commit", json={"accept": []}).json()
+
+    # Assert mismatched file was skipped
+    assert snap["learned"]["committed"] == 0
+    assert snap["learned"]["gallery_size"] == 4  # base only, no learned
+    assert snap["learned"]["metric"] == 0.0  # stale model must not surface

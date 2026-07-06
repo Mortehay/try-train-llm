@@ -51,3 +51,17 @@ def test_detections_retained_capped_and_in_snapshot():
     snap = c.snapshot()
     assert len(snap["detections"]) == 20
     assert snap["detections"][-1]["ts"] == 24   # newest kept, oldest evicted
+
+
+def test_collector_stores_and_snapshots_learning():
+    c = Collector()
+    item = {"type": "learning", "ts": 1.0, "learn_enabled": True, "studying": False,
+            "pending": [], "negatives": 0,
+            "learned": {"gallery_size": 3, "committed": 0, "metric": 0.0,
+                        "has_learned_file": False}}
+    c.record(item)
+    assert c.snapshot()["learning"] == item
+
+
+def test_collector_learning_defaults_none():
+    assert Collector().snapshot()["learning"] is None

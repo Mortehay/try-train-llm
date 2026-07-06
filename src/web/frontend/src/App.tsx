@@ -11,6 +11,8 @@ import { LogsPane } from "./components/LogsPane";
 import { GalleryStrip } from "./components/GalleryStrip";
 import { MetricsView } from "./components/MetricsView";
 import { PipelineView } from "./components/PipelineView";
+import { LearningView } from "./components/LearningView";
+import { StudyingPill } from "./components/StudyingPill";
 
 async function postControl(patch: Partial<ControlState>): Promise<ControlState> {
   const resp = await fetch("/control", {
@@ -22,9 +24,17 @@ async function postControl(patch: Partial<ControlState>): Promise<ControlState> 
   return (await resp.json()) as ControlState;
 }
 
+async function postLearn(path: string, body: unknown): Promise<void> {
+  await fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
 export default function App() {
-  const [view, setView] = useState<"live" | "metrics" | "pipeline">("live");
-  const { status, events, logs, frame, detections } = useTelemetrySocket();
+  const [view, setView] = useState<"live" | "metrics" | "pipeline" | "learning">("live");
+  const { status, events, logs, frame, detections, learning } = useTelemetrySocket();
   const { services } = useHealth();
   const { samples } = useMetricsHistory();
   const recognizer = services.find((s) => s.name === "recognizer");
@@ -32,7 +42,10 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#141414] text-[#ddd] font-sans">
       <Header status={status} view={view} onViewChange={setView}>
-        <ControlToggles recognizer={recognizer} postControl={postControl} />
+        <div className="flex items-center gap-2">
+          <StudyingPill learning={learning} />
+          <ControlToggles recognizer={recognizer} postControl={postControl} />
+        </div>
       </Header>
       <HealthBar services={services} />
       {view === "live" ? (
@@ -46,6 +59,13 @@ export default function App() {
         </>
       ) : view === "metrics" ? (
         <MetricsView samples={samples} />
+      ) : view === "learning" ? (
+        <LearningView
+          learning={learning}
+          onReject={(id) => postLearn("/learn/discard", { ids: [id] })}
+          onCommit={(ids) => postLearn("/learn/commit", { accept: ids })}
+          onDiscardAll={() => postLearn("/learn/discard", {})}
+        />
       ) : (
         <PipelineView
           event={latest}

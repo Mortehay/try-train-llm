@@ -11,6 +11,7 @@ class Collector:
         self._logs = deque(maxlen=max_logs)
         self._detections = deque(maxlen=max_detections)
         self._frame = None
+        self._learning = None
 
     def record(self, item: dict) -> None:
         kind = item.get("type")
@@ -22,9 +23,11 @@ class Collector:
             self._frame = item
         elif kind == "detection":
             self._detections.append(item)
+        elif kind == "learning":
+            self._learning = item
         # unknown types are ignored
 
     def snapshot(self) -> dict:
         return {"type": "snapshot", "events": list(self._events),
                 "logs": list(self._logs), "frame": self._frame,
-                "detections": list(self._detections)}
+                "detections": list(self._detections), "learning": self._learning}

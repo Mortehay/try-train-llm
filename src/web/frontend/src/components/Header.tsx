@@ -7,7 +7,7 @@ const LABEL: Record<ConnStatus, string> = {
   disconnected: "disconnected — retrying",
 };
 
-type View = "live" | "metrics" | "pipeline";
+type View = "live" | "metrics" | "pipeline" | "learning";
 
 export function Header({
   status,
@@ -32,7 +32,7 @@ export function Header({
       </span>
       {view && onViewChange ? (
         <nav className="flex gap-[4px]" role="tablist">
-          {(["live", "metrics", "pipeline"] as const).map((v) => (
+          {(["live", "metrics", "pipeline", "learning"] as const).map((v) => (
             <button
               key={v}
               role="tab"

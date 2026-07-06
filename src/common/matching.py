@@ -45,6 +45,13 @@ class Reference:
     def min_distance(self, emb: np.ndarray) -> float:
         return min(cosine_distance(emb, ref) for ref in self.embeddings)
 
+    def extend(self, embeddings: np.ndarray) -> None:
+        """Append reference embeddings in place (Tier-A gallery augmentation)."""
+        embeddings = np.asarray(embeddings, dtype=np.float32)
+        if embeddings.ndim != 2 or embeddings.shape[1] != self.embeddings.shape[1]:
+            raise ValueError("embeddings must be 2-D matching the reference dim")
+        self.embeddings = np.vstack([self.embeddings, embeddings])
+
 
 def predict(emb, reference: Reference, threshold: float) -> Prediction:
     """Decide me/not-me for a probe embedding (or ``None`` for no face)."""

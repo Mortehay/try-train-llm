@@ -50,6 +50,18 @@ class HealthAggregator:
             resp.raise_for_status()
             return resp.json()
 
+    async def forward_post(self, path: str, body: dict) -> dict:
+        """Forward a POST to the recognizer (used by /learn/*) and return its JSON."""
+        url = f"{self.recognizer_url}{path}"
+        if self._client is not None:
+            resp = await self._client.post(url, json=body, timeout=_TIMEOUT)
+            resp.raise_for_status()
+            return resp.json()
+        async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+            resp = await client.post(url, json=body)
+            resp.raise_for_status()
+            return resp.json()
+
     async def _recognizer(self) -> dict:
         try:
             status = await self._get_json(f"{self.recognizer_url}/status")
@@ -61,6 +73,7 @@ class HealthAggregator:
                 "capture": bool(status.get("capture", False)),
                 "recognize": bool(status.get("recognize", False)),
                 "detect": bool(status.get("detect", False)),
+                "learn": bool(status.get("learn", False)),
                 "frames_processed": metrics.get("frames_processed", 0),
                 "me_detections": metrics.get("me_detections", 0),
                 "threshold": metrics.get("threshold"),

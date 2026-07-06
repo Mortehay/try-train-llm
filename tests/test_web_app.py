@@ -165,3 +165,48 @@ def test_metrics_history_returns_samples_oldest_first():
                                    frontend_dist=_NO_DIST, sampler=sampler))
     body = client.get("/metrics/history").json()
     assert [s["ts"] for s in body["samples"]] == [1, 2]
+
+
+class _FakeAgg:
+    def __init__(self):
+        self.calls = []
+
+    async def gather(self, n):
+        return {"ts": 0.0, "services": []}
+
+    async def post_control(self, patch):
+        return patch
+
+    async def forward_post(self, path, body):
+        self.calls.append((path, body))
+        return {"pending": [], "negatives": 0,
+                "learned": {"gallery_size": 1, "committed": 0, "metric": 0.0,
+                            "has_learned_file": False},
+                "learn_enabled": True, "studying": False}
+
+
+def test_ingest_accepts_learning():
+    col = Collector()
+    app = create_app(collector=col, aggregator=_FakeAgg())
+    client = TestClient(app)
+    item = {"type": "learning", "ts": 2.0, "learn_enabled": True, "studying": True,
+            "pending": [], "negatives": 1,
+            "learned": {"gallery_size": 2, "committed": 1, "metric": 0.5,
+                        "has_learned_file": True}}
+    client.post("/ingest", json=item)
+    assert col.snapshot()["learning"]["studying"] is True
+
+
+def test_learn_commit_proxies():
+    agg = _FakeAgg()
+    client = TestClient(create_app(collector=Collector(), aggregator=agg))
+    snap = client.post("/learn/commit", json={"accept": ["s1"]}).json()
+    assert agg.calls == [("/learn/commit", {"accept": ["s1"]})]
+    assert "learned" in snap
+
+
+def test_learn_discard_proxies():
+    agg = _FakeAgg()
+    client = TestClient(create_app(collector=Collector(), aggregator=agg))
+    client.post("/learn/discard", json={})
+    assert agg.calls == [("/learn/discard", {})]
