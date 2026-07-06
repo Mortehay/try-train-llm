@@ -29,7 +29,8 @@ class Recognizer:
         self.no_face_frames = 0
         self.describe_count = 0
 
-    def process_frame(self, frame: np.ndarray) -> Prediction:
+    def embed_and_predict(self, frame: np.ndarray):
+        """Return (Prediction, embedding). The embedding is None when no face."""
         emb = self.embedder.embed(frame)
         pred = predict(emb, self.reference, self.threshold)
         with self._lock:
@@ -39,6 +40,10 @@ class Recognizer:
                 self.no_face_frames += 1
             elif pred.is_me:
                 self.me_detections += 1
+        return pred, emb
+
+    def process_frame(self, frame: np.ndarray) -> Prediction:
+        pred, _ = self.embed_and_predict(frame)
         return pred
 
     @property

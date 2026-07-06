@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from common.matching import Reference, cosine_distance, predict
 
@@ -45,3 +46,15 @@ def test_reference_rejects_1d():
 
     with pytest.raises(ValueError):
         Reference(np.zeros(8, dtype=np.float32))
+
+
+def test_reference_extend_appends_rows():
+    ref = Reference(np.zeros((2, 4), dtype=np.float32))
+    ref.extend(np.ones((3, 4), dtype=np.float32))
+    assert ref.embeddings.shape == (5, 4)
+
+
+def test_reference_extend_rejects_wrong_dim():
+    ref = Reference(np.zeros((2, 4), dtype=np.float32))
+    with pytest.raises(ValueError):
+        ref.extend(np.ones((1, 5), dtype=np.float32))
