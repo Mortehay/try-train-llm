@@ -117,7 +117,11 @@ def postprocess(output: np.ndarray, scale: float, pad_x: float, pad_y: float,
     x2 = (cx + bw / 2 - pad_x) / scale
     y2 = (cy + bh / 2 - pad_y) / scale
     xyxy = np.stack([x1, y1, x2, y2], axis=1)
-    keep = _nms(xyxy, confs, iou_thr)[:max_det]
+    # Class-aware NMS: offset each class into its own coordinate band so boxes of
+    # different classes never suppress each other (standard batched-NMS trick).
+    max_coord = float(xyxy.max()) if xyxy.size else 0.0
+    offsets = class_ids.astype(np.float32) * (max_coord + 1.0)
+    keep = _nms(xyxy + offsets[:, None], confs, iou_thr)[:max_det]
     dets: List[Detection] = []
     for i in keep:
         bx1, by1, bx2, by2 = xyxy[i]
@@ -153,10 +157,16 @@ class YoloObjectDetector:
                          self.model_path)
             self._load_failed = True
             return None
-        import onnxruntime as ort
+        try:
+            import onnxruntime as ort
 
-        self._session = ort.InferenceSession(
-            self.model_path, providers=["CPUExecutionProvider"])
+            self._session = ort.InferenceSession(
+                self.model_path, providers=["CPUExecutionProvider"])
+        except Exception:
+            _log.warning("object-detection model failed to load from %s; overlay disabled",
+                         self.model_path, exc_info=True)
+            self._load_failed = True
+            return None
         return self._session
 
     def detect(self, frame: np.ndarray) -> List[Detection]:

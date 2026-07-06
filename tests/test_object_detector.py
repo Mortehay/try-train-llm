@@ -89,3 +89,12 @@ def test_detect_missing_model_returns_empty(tmp_path):
 
 def test_coco_has_80_classes():
     assert len(COCO_CLASSES) == 80 and COCO_CLASSES[0] == "person"
+
+
+def test_postprocess_keeps_overlapping_different_classes():
+    out = _output_with_box(320, 320, 100, 100, cls=0, score=0.9)   # person
+    out[0, 0, 1], out[0, 1, 1], out[0, 2, 1], out[0, 3, 1] = 320, 320, 100, 100  # same box
+    out[0, 4 + 27, 1] = 0.8   # class 27 == "tie", fully overlapping the person
+    dets = postprocess(out, 1.0, 0.0, 0.0, 640, 640, 0.35, 0.45, 20)
+    labels = sorted(d["label"] for d in dets)
+    assert labels == ["person", "tie"]   # both survive class-aware NMS
