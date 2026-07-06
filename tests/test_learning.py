@@ -109,3 +109,10 @@ def test_save_and_load_round_trip(tmp_path):
 def test_load_missing_returns_empty(tmp_path):
     embs, model = load_learned(str(tmp_path / "nope.npz"))
     assert embs.size == 0 and model is None
+
+
+def test_load_corrupt_returns_empty(tmp_path):
+    p = tmp_path / "broken.npz"
+    p.write_bytes(b"not a real npz file")
+    embs, model = load_learned(str(p))
+    assert embs.size == 0 and model is None

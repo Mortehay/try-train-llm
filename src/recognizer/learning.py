@@ -35,6 +35,14 @@ class SampleCollector:
                  pending_cap: int = 50, negatives_cap: int = 200,
                  learned_path: Optional[str] = None, learned_embeddings=None,
                  model: Optional[AdaptiveModel] = None):
+        """Initialize the sample collector.
+
+        Args:
+            learned_embeddings: List of previously-committed additions, used for committed
+                count and persistence. The CALLER must have already merged these into the
+                `reference` (via reference.extend) before constructing the collector, so
+                `reference` reflects base + learned embeddings consistently.
+        """
         self.reference = reference
         self.gallery_threshold = gallery_threshold
         self.novelty_threshold = novelty_threshold
