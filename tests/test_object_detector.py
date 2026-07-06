@@ -37,6 +37,18 @@ def test_postprocess_decodes_one_box_normalized():
     assert x1 == pytest.approx(270 / 640) and y2 == pytest.approx(370 / 640)
 
 
+def test_postprocess_rescales_normalized_coord_export():
+    # Some YOLOv8 ONNX exports emit box coords normalized to 0..1 of the input
+    # instead of input-size pixels. cx/cy/w/h below (all <= 1.5) must be rescaled by
+    # input_size so the decoded box matches the pixel-space case (270..370 / 640).
+    out = _output_with_box(0.5, 0.5, 100 / 640, 100 / 640, cls=0, score=0.9)
+    dets = postprocess(out, scale=1.0, pad_x=0.0, pad_y=0.0, w=640, h=640,
+                       conf_thr=0.35, iou_thr=0.45, max_det=20, input_size=640)
+    assert len(dets) == 1 and dets[0]["label"] == "person"
+    x1, y1, x2, y2 = dets[0]["bbox"]
+    assert x1 == pytest.approx(270 / 640) and y2 == pytest.approx(370 / 640)
+
+
 def test_postprocess_drops_below_threshold():
     out = _output_with_box(320, 320, 100, 100, cls=0, score=0.2)
     assert postprocess(out, 1.0, 0.0, 0.0, 640, 640, 0.35, 0.45, 20) == []
