@@ -18,6 +18,7 @@ from common.object_detector import YoloObjectDetector
 from recognizer.capture_loop import CaptureLoop
 from recognizer.core import Recognizer
 from recognizer.describe_trigger import DescribeTrigger
+from recognizer.learning import SampleCollector, load_learned
 from recognizer.vlm_client import VLMClient
 
 
@@ -47,6 +48,24 @@ def create_app(recognizer: Optional[Recognizer] = None,
     app = FastAPI(title="recognize-me recognizer")
     app.state.recognizer = recognizer
 
+    learned_path = str(Path(config.models_dir) / f"{config.artifact_version}.learned.npz")
+    learned_embs, learned_model = load_learned(learned_path)
+    if learned_embs.size and learned_embs.shape[1] == recognizer.reference.dim:
+        recognizer.reference.extend(learned_embs)
+        pre_learned = [e for e in learned_embs]
+    else:
+        pre_learned = None
+    collector = SampleCollector(
+        recognizer.reference,
+        gallery_threshold=config.learn_gallery_threshold,
+        novelty_threshold=config.learn_novelty_threshold,
+        negative_threshold=config.learn_negative_threshold,
+        learned_path=learned_path,
+        learned_embeddings=pre_learned,
+        model=learned_model,
+    )
+    app.state.collector = collector
+
     # The loop is always built (so /control and /status can report its flags); the
     # background thread only starts when start_loop is set. Initial flags come from
     # config so `make serve` auto-starts and the dashboard can start OFF.
@@ -64,7 +83,9 @@ def create_app(recognizer: Optional[Recognizer] = None,
                        capture_enabled=config.capture_autostart,
                        recognize_enabled=config.recognize_autostart,
                        detector=detector,
-                       detect_enabled=config.detect_autostart)
+                       detect_enabled=config.detect_autostart,
+                       learn_enabled=config.learn_autostart,
+                       collector=collector)
     app.state.loop = loop
 
     if start_loop:
@@ -79,9 +100,10 @@ def create_app(recognizer: Optional[Recognizer] = None,
     def _control_state() -> dict:
         lp = app.state.loop
         if lp is None:
-            return {"capture": False, "recognize": False, "detect": False}
+            return {"capture": False, "recognize": False, "detect": False,
+                    "learn": False}
         return {"capture": lp.capture_enabled, "recognize": lp.recognize_enabled,
-                "detect": lp.detect_enabled}
+                "detect": lp.detect_enabled, "learn": lp.learn_enabled}
 
     @app.get("/healthz")
     def healthz() -> dict:
@@ -101,6 +123,8 @@ def create_app(recognizer: Optional[Recognizer] = None,
                 lp.recognize_enabled = bool(patch["recognize"])
             if "detect" in patch:
                 lp.detect_enabled = bool(patch["detect"])
+            if "learn" in patch:
+                lp.learn_enabled = bool(patch["learn"])
         return _control_state()
 
     @app.get("/predict")
@@ -116,6 +140,20 @@ def create_app(recognizer: Optional[Recognizer] = None,
     @app.get("/metrics")
     def metrics() -> dict:
         return app.state.recognizer.metrics()
+
+    @app.post("/learn/commit")
+    def learn_commit(body: dict) -> dict:
+        collector.commit(list(body.get("accept", [])))
+        return collector.snapshot(learn_enabled=app.state.loop.learn_enabled)
+
+    @app.post("/learn/discard")
+    def learn_discard(body: dict) -> dict:
+        ids = body.get("ids")
+        if ids is None:
+            collector.discard_all()
+        else:
+            collector.discard(list(ids))
+        return collector.snapshot(learn_enabled=app.state.loop.learn_enabled)
 
     return app
 
