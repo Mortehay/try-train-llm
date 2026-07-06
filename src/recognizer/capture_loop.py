@@ -11,6 +11,7 @@ import time
 
 from common import telemetry
 from common.frames import FrameSource
+from common.object_detector import summarize_detections
 from recognizer.core import Recognizer
 from recognizer.frame_throttle import FrameThrottle, encode_thumbnail
 
@@ -91,12 +92,19 @@ class CaptureLoop:
                     boxes = None
                     if self.detect_enabled and self.detector is not None:
                         boxes = self.detector.detect(frame)
+                        _log.info("objects: %s", summarize_detections(boxes))
                     telemetry.push_frame(encode_thumbnail(frame), boxes)
                 except Exception:
                     pass  # skip a bad frame; never break the loop
             if self.recognize_enabled:
                 pred = self.recognizer.process_frame(frame)
                 telemetry.push_event(pred)
+                if pred.has_face and pred.is_me:
+                    _log.info("me ✓ conf=%.2f dist=%.2f", pred.confidence, pred.distance)
+                elif pred.has_face:
+                    _log.info("not-me dist=%.2f", pred.distance)
+                else:
+                    _log.info("no face")
                 if self.trigger is not None:
                     self.trigger.maybe_trigger(frame, pred)
                 if pred.has_face and pred.is_me and self._gallery.due():
