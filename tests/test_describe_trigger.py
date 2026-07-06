@@ -1,3 +1,5 @@
+import logging
+
 import numpy as np
 
 from common.matching import Prediction
@@ -99,3 +101,24 @@ def test_describe_failure_is_swallowed():
     # Should not raise; trigger returns True (it fired) but no result recorded.
     assert trig.maybe_trigger(FRAME, _me()) is True
     assert results == []
+
+
+class _RaisingClient:
+    def describe(self, frame):
+        raise RuntimeError("vlm down")
+
+
+def test_describe_success_logs_caption(caplog):
+    trig = DescribeTrigger(FakeClient("a person at a desk"), on_result=lambda t: None,
+                           interval=10.0, clock=FakeClock(), executor=InlineExecutor())
+    with caplog.at_level(logging.INFO, logger="recognizer"):
+        trig.maybe_trigger(np.zeros((4, 4, 3), np.uint8), _me())
+    assert "describe: a person at a desk" in caplog.messages
+
+
+def test_describe_failure_logs_warning(caplog):
+    trig = DescribeTrigger(_RaisingClient(), on_result=lambda t: None,
+                           interval=10.0, clock=FakeClock(), executor=InlineExecutor())
+    with caplog.at_level(logging.WARNING, logger="recognizer"):
+        trig.maybe_trigger(np.zeros((4, 4, 3), np.uint8), _me())  # must not raise
+    assert any("describe failed" in m for m in caplog.messages)
