@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { useTelemetrySocket } from "./hooks/useTelemetrySocket";
 import { useHealth } from "./hooks/useHealth";
+import { useMetricsHistory } from "./hooks/useMetricsHistory";
 import { Header } from "./components/Header";
 import { HealthBar } from "./components/HealthBar";
 import { ControlToggles, type ControlState } from "./components/ControlToggles";
@@ -7,6 +9,7 @@ import { CameraPane } from "./components/CameraPane";
 import { EventsPane } from "./components/EventsPane";
 import { LogsPane } from "./components/LogsPane";
 import { GalleryStrip } from "./components/GalleryStrip";
+import { MetricsView } from "./components/MetricsView";
 
 async function postControl(patch: Partial<ControlState>): Promise<ControlState> {
   const resp = await fetch("/control", {
@@ -19,22 +22,30 @@ async function postControl(patch: Partial<ControlState>): Promise<ControlState> 
 }
 
 export default function App() {
+  const [view, setView] = useState<"live" | "metrics">("live");
   const { status, events, logs, frame, detections } = useTelemetrySocket();
   const { services } = useHealth();
+  const { samples } = useMetricsHistory();
   const recognizer = services.find((s) => s.name === "recognizer");
   const latest = events[0] ?? null;
   return (
     <div className="min-h-screen bg-[#141414] text-[#ddd] font-sans">
-      <Header status={status}>
+      <Header status={status} view={view} onViewChange={setView}>
         <ControlToggles recognizer={recognizer} postControl={postControl} />
       </Header>
       <HealthBar services={services} />
-      <div className="grid grid-cols-[260px_1fr_1fr] gap-[10px] p-[10px] h-[calc(100vh-46px-32px-120px)] box-border">
-        <CameraPane frame={frame} latest={latest} />
-        <EventsPane events={events} />
-        <LogsPane logs={logs} />
-      </div>
-      <GalleryStrip detections={detections} />
+      {view === "live" ? (
+        <>
+          <div className="grid grid-cols-[260px_1fr_1fr] gap-[10px] p-[10px] h-[calc(100vh-46px-32px-120px)] box-border">
+            <CameraPane frame={frame} latest={latest} />
+            <EventsPane events={events} />
+            <LogsPane logs={logs} />
+          </div>
+          <GalleryStrip detections={detections} />
+        </>
+      ) : (
+        <MetricsView samples={samples} />
+      )}
     </div>
   );
 }

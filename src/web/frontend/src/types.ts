@@ -44,3 +44,16 @@ export interface Snapshot {
 }
 
 export type WsMessage = Prediction | LogItem | FrameItem | DetectionItem | Snapshot;
+
+export interface MetricSample {
+  ts: number;
+  fps: number;
+  me_per_min: number;
+  noface_per_min: number;
+  describe_per_min: number;
+  confidence: number | null;
+}
+
+export interface MetricsHistory {
+  samples: MetricSample[];
+}

@@ -1,7 +1,10 @@
 """FastAPI collector: ingest telemetry, broadcast to browser websockets, serve the SPA."""
 from __future__ import annotations
 
+import asyncio
+import logging
 import os
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Optional
 
@@ -11,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from web.collector import Collector
 from web.health import HealthAggregator
+from web.metrics import MetricsSampler
 
 _FRONTEND_DIST = Path(__file__).parent / "frontend" / "dist"
 _ALLOWED = {"log", "event", "frame", "detection"}
@@ -52,20 +56,48 @@ class ConnectionManager:
             self.disconnect(ws)
 
 
+async def _sampler_loop(sampler: MetricsSampler) -> None:
+    while True:
+        await asyncio.sleep(sampler.interval)
+        try:
+            await sampler.tick()
+        except Exception:
+            logging.getLogger(__name__).warning("metrics sampler tick failed", exc_info=True)
+
+
 def create_app(collector: Optional[Collector] = None,
                frontend_dist: Optional[Path] = None,
-               aggregator: Optional[HealthAggregator] = None) -> FastAPI:
+               aggregator: Optional[HealthAggregator] = None,
+               sampler: Optional[MetricsSampler] = None) -> FastAPI:
     collector = collector or Collector()
     manager = ConnectionManager()
-    app = FastAPI(title="recognize-me web")
-    app.state.collector = collector
-    app.state.manager = manager
     if aggregator is None:
         aggregator = HealthAggregator(
             os.getenv("RECOGNIZER_URL", "http://localhost:8950"),
             os.getenv("VLM_URL", "http://localhost:8951"),
         )
+    if sampler is None:
+        sampler = MetricsSampler(
+            os.getenv("RECOGNIZER_URL", "http://localhost:8950"),
+            history_size=int(os.getenv("METRICS_HISTORY_SIZE", "720")),
+            interval=max(float(os.getenv("METRICS_SAMPLE_INTERVAL", "5.0")), 0.5),
+        )
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        task = asyncio.create_task(_sampler_loop(sampler))
+        try:
+            yield
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+    app = FastAPI(title="recognize-me web", lifespan=lifespan)
+    app.state.collector = collector
+    app.state.manager = manager
     app.state.aggregator = aggregator
+    app.state.sampler = sampler
 
     @app.get("/healthz")
     def healthz() -> dict:
@@ -74,6 +106,10 @@ def create_app(collector: Optional[Collector] = None,
     @app.get("/health")
     async def health() -> dict:
         return await aggregator.gather(manager.count())
+
+    @app.get("/metrics/history")
+    def metrics_history() -> dict:
+        return {"samples": sampler.samples()}
 
     @app.post("/control")
     async def control(patch: dict) -> dict:
