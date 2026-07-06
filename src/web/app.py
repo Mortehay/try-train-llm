@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -61,7 +62,7 @@ async def _sampler_loop(sampler: MetricsSampler) -> None:
         try:
             await sampler.tick()
         except Exception:
-            pass  # a bad tick must never kill the sampler loop
+            logging.getLogger(__name__).warning("metrics sampler tick failed", exc_info=True)
 
 
 def create_app(collector: Optional[Collector] = None,
@@ -79,7 +80,7 @@ def create_app(collector: Optional[Collector] = None,
         sampler = MetricsSampler(
             os.getenv("RECOGNIZER_URL", "http://localhost:8950"),
             history_size=int(os.getenv("METRICS_HISTORY_SIZE", "720")),
-            interval=float(os.getenv("METRICS_SAMPLE_INTERVAL", "5.0")),
+            interval=max(float(os.getenv("METRICS_SAMPLE_INTERVAL", "5.0")), 0.5),
         )
 
     @asynccontextmanager

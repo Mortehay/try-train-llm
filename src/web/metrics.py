@@ -8,11 +8,14 @@ counter reset (recognizer restart) yields a zeroed interval, not a negative spik
 """
 from __future__ import annotations
 
+import logging
 import time
 from collections import deque
 from typing import Any, Optional
 
 import httpx
+
+logger = logging.getLogger(__name__)
 
 _TIMEOUT = 2.0
 _COUNTERS = ("frames_processed", "me_detections", "no_face_frames", "describe_count")
@@ -49,6 +52,7 @@ class MetricsSampler:
             metrics = await self._get_json(f"{self.recognizer_url}/metrics")
             status = await self._get_json(f"{self.recognizer_url}/status")
         except Exception:
+            logger.warning("metrics tick skipped: recognizer fetch failed", exc_info=True)
             return  # transient outage: skip, keep baseline (leaves a gap)
         cur = {k: metrics.get(k, 0) for k in _COUNTERS}
         if self._prev is None or self._prev_ts is None:
