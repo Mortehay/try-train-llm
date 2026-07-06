@@ -116,3 +116,14 @@ def test_load_corrupt_returns_empty(tmp_path):
     p.write_bytes(b"not a real npz file")
     embs, model = load_learned(str(p))
     assert embs.size == 0 and model is None
+
+
+def test_empty_commit_does_not_persist(tmp_path):
+    import os
+    ref = Reference(np.stack([_unit([1, 0, 0])]))
+    path = str(tmp_path / "me-v1.learned.npz")
+    c = SampleCollector(ref, gallery_threshold=0.25, novelty_threshold=0.10,
+                        negative_threshold=0.6, learned_path=path)
+    c.commit([])  # nothing accepted
+    assert not os.path.exists(path)
+    assert c.snapshot()["learned"]["has_learned_file"] is False

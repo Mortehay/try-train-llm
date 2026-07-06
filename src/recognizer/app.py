@@ -54,6 +54,7 @@ def create_app(recognizer: Optional[Recognizer] = None,
         recognizer.reference.extend(learned_embs)
         pre_learned = [e for e in learned_embs]
     else:
+        learned_model = None
         pre_learned = None
     collector = SampleCollector(
         recognizer.reference,

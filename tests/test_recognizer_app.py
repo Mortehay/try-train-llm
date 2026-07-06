@@ -155,3 +155,4 @@ def test_startup_skips_dim_mismatch_learned_file(tmp_path):
     # Assert mismatched file was skipped
     assert snap["learned"]["committed"] == 0
     assert snap["learned"]["gallery_size"] == 4  # base only, no learned
+    assert snap["learned"]["metric"] == 0.0  # stale model must not surface

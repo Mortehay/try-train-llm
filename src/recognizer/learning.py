@@ -102,8 +102,8 @@ class SampleCollector:
                 self._learned.append(ps.emb)
             if accepted:
                 self.reference.extend(np.stack([ps.emb for ps in accepted]))
-            self._refit_locked()
-            self._persist_locked()
+                self._refit_locked()
+                self._persist_locked()
 
     def _refit_locked(self) -> None:
         positives = self.reference.embeddings
