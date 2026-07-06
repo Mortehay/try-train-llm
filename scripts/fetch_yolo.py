@@ -1,9 +1,14 @@
 """Download yolov8n.onnx into MODELS_DIR (idempotent, cached like buffalo_l).
 
-Pinned source: a pre-exported yolov8n.onnx hosted on Hugging Face. Override the URL
-with YOLO_ONNX_URL if the pin moves. Manual fallback (no torch in this repo):
+Default source: Xenova/yolov8n on Hugging Face — a canonical public YOLOv8n ONNX
+export with the standard image input ``(1,3,640,640)`` and output ``(1,84,8400)``
+this detector expects. Override with YOLO_ONNX_URL if the pin moves or you prefer a
+mirror. Manual fallback (no torch in this repo):
     pip install ultralytics && yolo export model=yolov8n.pt format=onnx opset=12
     mv yolov8n.onnx "$MODELS_DIR/yolov8n.onnx"
+
+The detector degrades gracefully (no boxes + one log line) if the file is absent or
+fails to load, so a bad pin never crashes the recognizer.
 """
 from __future__ import annotations
 
@@ -13,7 +18,7 @@ import urllib.request
 
 URL = os.environ.get(
     "YOLO_ONNX_URL",
-    "https://huggingface.co/onnx-community/yolov8n/resolve/main/onnx/model.onnx",
+    "https://huggingface.co/Xenova/yolov8n/resolve/main/onnx/model.onnx",
 )
 
 
