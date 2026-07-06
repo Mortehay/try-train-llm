@@ -43,6 +43,7 @@ def test_all_services_up():
     svc = {s["name"]: s for s in report["services"]}
     assert svc["recognizer"] == {"name": "recognizer", "up": True, "ready": True,
                                  "capture": False, "recognize": False, "detect": False,
+                                 "learn": False,
                                  "frames_processed": 5, "me_detections": 2,
                                  "threshold": 0.35}
     assert svc["vlm"] == {"name": "vlm", "up": True, "model_ready": True}
