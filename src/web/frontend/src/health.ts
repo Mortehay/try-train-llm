@@ -7,6 +7,7 @@ export interface ServiceHealth {
   model_ready?: boolean;
   frames_processed?: number;
   me_detections?: number;
+  threshold?: number;
   clients?: number;
 }
 

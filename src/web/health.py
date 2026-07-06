@@ -62,6 +62,7 @@ class HealthAggregator:
                 "recognize": bool(status.get("recognize", False)),
                 "frames_processed": metrics.get("frames_processed", 0),
                 "me_detections": metrics.get("me_detections", 0),
+                "threshold": metrics.get("threshold"),
             }
         except Exception:
             return {"name": "recognizer", "up": False}
