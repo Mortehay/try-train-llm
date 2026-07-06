@@ -19,11 +19,18 @@ export interface LogItem {
   message: string;
 }
 
+export interface DetectionBox {
+  bbox: [number, number, number, number];
+  label: string;
+  confidence: number;
+}
+
 export interface FrameItem {
   type: "frame";
   ts: number;
   source: string;
   jpeg_b64: string;
+  boxes?: DetectionBox[];
 }
 
 export interface DetectionItem {

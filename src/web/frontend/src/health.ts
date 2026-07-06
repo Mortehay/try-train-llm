@@ -4,6 +4,7 @@ export interface ServiceHealth {
   ready?: boolean;
   capture?: boolean;
   recognize?: boolean;
+  detect?: boolean;
   model_ready?: boolean;
   frames_processed?: number;
   me_detections?: number;
