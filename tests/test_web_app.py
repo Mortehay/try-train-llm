@@ -148,3 +148,20 @@ def test_control_returns_502_when_recognizer_unreachable():
                                    aggregator=agg))
     r = client.post("/control", json={"capture": True})
     assert r.status_code == 502
+
+
+def test_metrics_history_empty_by_default():
+    resp = _client().get("/metrics/history")
+    assert resp.status_code == 200
+    assert resp.json() == {"samples": []}
+
+
+def test_metrics_history_returns_samples_oldest_first():
+    from web.metrics import MetricsSampler
+    sampler = MetricsSampler("http://rec:8950")
+    sampler._history.append({"ts": 1, "fps": 1.0})
+    sampler._history.append({"ts": 2, "fps": 2.0})
+    client = TestClient(create_app(collector=Collector(),
+                                   frontend_dist=_NO_DIST, sampler=sampler))
+    body = client.get("/metrics/history").json()
+    assert [s["ts"] for s in body["samples"]] == [1, 2]
