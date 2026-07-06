@@ -53,7 +53,7 @@ function Verdict({ verdict, confidence }: { verdict: string; confidence: number 
   return (
     <div className="flex flex-col items-center gap-[3px]">
       <span className={`text-[12px] px-[8px] py-[2px] rounded-[6px] ${v.cls}`}>{v.label}</span>
-      <span className="text-[10px] text-[#9ab]">{Math.round(confidence * 100)}%</span>
+      <span className="text-[10px] text-[#9ab]">{Math.max(0, Math.round(confidence * 100))}%</span>
     </div>
   );
 }

@@ -39,4 +39,15 @@ describe("PipelineView", () => {
     render(<PipelineView event={null} frame={frame} capture recognize={false} />);
     expect(screen.getByText(/recognizer off/i)).toBeInTheDocument();
   });
+
+  it("shows the waiting-idle state when capturing + recognizing but no event yet", () => {
+    render(<PipelineView event={null} frame={frame} capture recognize />);
+    expect(screen.getByText(/waiting for the first frame/i)).toBeInTheDocument();
+  });
+
+  it("degrades gracefully when threshold is missing, still showing the raw distance", () => {
+    render(<PipelineView event={ev({ distance: 0.1 })} frame={frame} capture recognize />);
+    expect(screen.getByText(/dist 0\.100/)).toBeInTheDocument();
+    expect(screen.queryByText(/thr/)).toBeNull();
+  });
 });

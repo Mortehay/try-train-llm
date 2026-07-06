@@ -2,7 +2,7 @@
 
 @keyframes pipeline-flow {
   0% { transform: translateX(-40px); opacity: 0.7; }
-  100% { transform: translateX(320px); opacity: 0; }
+  100% { transform: translateX(900px); opacity: 0; }
 }
 .pipeline-pulse {
   animation: pipeline-flow 600ms ease-out;
