@@ -7,7 +7,19 @@ const LABEL: Record<ConnStatus, string> = {
   disconnected: "disconnected — retrying",
 };
 
-export function Header({ status, children }: { status: ConnStatus; children?: ReactNode }) {
+type View = "live" | "metrics";
+
+export function Header({
+  status,
+  view,
+  onViewChange,
+  children,
+}: {
+  status: ConnStatus;
+  view?: View;
+  onViewChange?: (v: View) => void;
+  children?: ReactNode;
+}) {
   const connected = status === "connected";
   return (
     <header className="flex items-center gap-3 px-[14px] py-[8px] bg-[#1e1e1e] border-b border-[#333]">
@@ -18,6 +30,23 @@ export function Header({ status, children }: { status: ConnStatus; children?: Re
       >
         {LABEL[status]}
       </span>
+      {view && onViewChange ? (
+        <nav className="flex gap-[4px]" role="tablist">
+          {(["live", "metrics"] as const).map((v) => (
+            <button
+              key={v}
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => onViewChange(v)}
+              className={`text-xs px-[8px] py-[2px] rounded-[6px] capitalize ${
+                view === v ? "bg-[#345] text-white" : "bg-[#262626] text-[#999]"
+              }`}
+            >
+              {v}
+            </button>
+          ))}
+        </nav>
+      ) : null}
       {children ? <div className="ml-auto">{children}</div> : null}
     </header>
   );
