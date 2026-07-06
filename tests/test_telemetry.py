@@ -5,6 +5,7 @@ from common.matching import Prediction
 from common import telemetry as tel
 from common.telemetry import (TelemetryClient, event_envelope, frame_envelope,
                               log_envelope)
+from common.telemetry import learning_envelope
 
 
 def test_log_envelope_shape():
@@ -133,3 +134,13 @@ def test_configure_enables_push_detection():
     assert seen[0] == {"type": "detection", "ts": 9.0, "source": "recognizer",
                        "jpeg_b64": "AABB", "description": "hi", "confidence": 0.7}
     tel.reset()
+
+
+def test_learning_envelope_shape():
+    state = {"learn_enabled": True, "studying": True, "pending": [],
+             "negatives": 3, "learned": {"gallery_size": 5, "committed": 2,
+                                         "metric": 0.9, "has_learned_file": True}}
+    env = learning_envelope("recognizer", state, 12.0)
+    assert env["type"] == "learning" and env["ts"] == 12.0
+    assert env["source"] == "recognizer"
+    assert env["studying"] is True and env["negatives"] == 3

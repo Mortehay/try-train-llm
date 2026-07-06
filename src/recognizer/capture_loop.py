@@ -23,7 +23,8 @@ class CaptureLoop:
                  trigger=None, reconnect: bool = False,
                  backoff=(1.0, 2.0, 5.0, 10.0),
                  capture_enabled: bool = True, recognize_enabled: bool = True,
-                 detector=None, detect_enabled: bool = False):
+                 detector=None, detect_enabled: bool = False,
+                 learn_enabled: bool = False, collector=None):
         self.recognizer = recognizer
         self.source = source
         self.interval = 1.0 / fps if fps > 0 else 0.0
@@ -39,6 +40,8 @@ class CaptureLoop:
         self.recognize_enabled = recognize_enabled
         self.detector = detector
         self.detect_enabled = detect_enabled
+        self.learn_enabled = learn_enabled
+        self.collector = collector
         self._idle_poll = 0.2
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -97,7 +100,11 @@ class CaptureLoop:
                 except Exception:
                     pass  # skip a bad frame; never break the loop
             if self.recognize_enabled:
-                pred = self.recognizer.process_frame(frame)
+                if self.learn_enabled and self.collector is not None:
+                    pred, emb = self.recognizer.embed_and_predict(frame)
+                else:
+                    pred = self.recognizer.process_frame(frame)
+                    emb = None
                 telemetry.push_event(pred)
                 if pred.has_face and pred.is_me:
                     _log.info("me ✓ conf=%.2f dist=%.2f", pred.confidence, pred.distance)
@@ -105,6 +112,14 @@ class CaptureLoop:
                     _log.info("not-me dist=%.2f", pred.distance)
                 else:
                     _log.info("no face")
+                if self.learn_enabled and self.collector is not None and emb is not None:
+                    try:
+                        studying = self.collector.consider(pred, emb,
+                                                           encode_thumbnail(frame))
+                        telemetry.push_learning(self.collector.snapshot(
+                            studying=studying, learn_enabled=self.learn_enabled))
+                    except Exception:
+                        pass  # learning must never break the loop
                 if self.trigger is not None:
                     self.trigger.maybe_trigger(frame, pred)
                 if pred.has_face and pred.is_me and self._gallery.due():
