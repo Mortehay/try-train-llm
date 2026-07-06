@@ -20,4 +20,18 @@ describe("Header tabs", () => {
     render(<Header status="connected" />);
     expect(screen.queryByRole("tab")).toBeNull();
   });
+
+  it("renders all three tabs and selects pipeline when active", () => {
+    render(<Header status="connected" view="pipeline" onViewChange={() => {}} />);
+    expect(screen.getByRole("tab", { name: /live/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /metrics/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /pipeline/i })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("calls onViewChange('pipeline') when the pipeline tab is clicked", () => {
+    const onViewChange = vi.fn();
+    render(<Header status="connected" view="live" onViewChange={onViewChange} />);
+    screen.getByRole("tab", { name: /pipeline/i }).click();
+    expect(onViewChange).toHaveBeenCalledWith("pipeline");
+  });
 });

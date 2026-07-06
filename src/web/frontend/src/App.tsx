@@ -10,6 +10,7 @@ import { EventsPane } from "./components/EventsPane";
 import { LogsPane } from "./components/LogsPane";
 import { GalleryStrip } from "./components/GalleryStrip";
 import { MetricsView } from "./components/MetricsView";
+import { PipelineView } from "./components/PipelineView";
 
 async function postControl(patch: Partial<ControlState>): Promise<ControlState> {
   const resp = await fetch("/control", {
@@ -22,7 +23,7 @@ async function postControl(patch: Partial<ControlState>): Promise<ControlState> 
 }
 
 export default function App() {
-  const [view, setView] = useState<"live" | "metrics">("live");
+  const [view, setView] = useState<"live" | "metrics" | "pipeline">("live");
   const { status, events, logs, frame, detections } = useTelemetrySocket();
   const { services } = useHealth();
   const { samples } = useMetricsHistory();
@@ -43,8 +44,16 @@ export default function App() {
           </div>
           <GalleryStrip detections={detections} />
         </>
-      ) : (
+      ) : view === "metrics" ? (
         <MetricsView samples={samples} />
+      ) : (
+        <PipelineView
+          event={latest}
+          frame={frame}
+          threshold={recognizer?.threshold}
+          capture={recognizer?.capture}
+          recognize={recognizer?.recognize}
+        />
       )}
     </div>
   );
