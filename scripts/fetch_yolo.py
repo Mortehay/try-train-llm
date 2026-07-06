@@ -1,9 +1,11 @@
 """Download yolov8n.onnx into MODELS_DIR (idempotent, cached like buffalo_l).
 
-Default source: Xenova/yolov8n on Hugging Face — a canonical public YOLOv8n ONNX
-export with the standard image input ``(1,3,640,640)`` and output ``(1,84,8400)``
-this detector expects. Override with YOLO_ONNX_URL if the pin moves or you prefer a
-mirror. Manual fallback (no torch in this repo):
+Default source: a public YOLOv8n ONNX export on Hugging Face with the standard image
+input ``(1,3,640,640)`` and output ``(1,84,8400)`` this detector expects (verified
+end-to-end on ultralytics' bus.jpg). The detector auto-handles both pixel-space and
+normalized (0..1) box coordinates, so either export convention works. Override with
+YOLO_ONNX_URL if the pin moves or you prefer a mirror. Manual fallback (no torch in
+this repo):
     pip install ultralytics && yolo export model=yolov8n.pt format=onnx opset=12
     mv yolov8n.onnx "$MODELS_DIR/yolov8n.onnx"
 
@@ -18,7 +20,7 @@ import urllib.request
 
 URL = os.environ.get(
     "YOLO_ONNX_URL",
-    "https://huggingface.co/Xenova/yolov8n/resolve/main/onnx/model.onnx",
+    "https://huggingface.co/s1777/yolo-v8n-onnx/resolve/main/yolov8n.onnx",
 )
 
 

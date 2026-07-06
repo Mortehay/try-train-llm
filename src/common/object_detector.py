@@ -101,7 +101,7 @@ def _nms(boxes: np.ndarray, scores: np.ndarray, iou_thr: float) -> list:
 
 def postprocess(output: np.ndarray, scale: float, pad_x: float, pad_y: float,
                 w: int, h: int, conf_thr: float, iou_thr: float,
-                max_det: int) -> List[Detection]:
+                max_det: int, input_size: int = 640) -> List[Detection]:
     pred = np.squeeze(output, 0).T          # (anchors, 84)
     boxes_cxcywh = pred[:, :4]
     scores_all = pred[:, 4:]                # (anchors, 80)
@@ -111,6 +111,13 @@ def postprocess(output: np.ndarray, scale: float, pad_x: float, pad_y: float,
     if not mask.any():
         return []
     boxes_cxcywh, class_ids, confs = boxes_cxcywh[mask], class_ids[mask], confs[mask]
+    # Some YOLOv8 ONNX exports emit box coords normalized to 0..1 of the model
+    # input instead of in input-size pixels. The letterbox-undo below works in
+    # input-size pixel space, so rescale the normalized case first. A real box in
+    # a 640px input always has cx/cy in the hundreds, so a max of <= 1.5
+    # unambiguously marks a normalized export.
+    if boxes_cxcywh.size and float(boxes_cxcywh.max()) <= 1.5:
+        boxes_cxcywh = boxes_cxcywh * float(input_size)
     cx, cy, bw, bh = boxes_cxcywh.T
     x1 = (cx - bw / 2 - pad_x) / scale
     y1 = (cy - bh / 2 - pad_y) / scale
@@ -179,7 +186,7 @@ class YoloObjectDetector:
             name = sess.get_inputs()[0].name
             out = sess.run(None, {name: blob})[0]
             return postprocess(out, scale, pad_x, pad_y, w, h,
-                               self.conf, self.iou, self.max_det)
+                               self.conf, self.iou, self.max_det, self.input_size)
         except Exception:
             _log.warning("object detection failed", exc_info=True)
             return []
