@@ -7,6 +7,8 @@ from common.matching import Reference
 from recognizer.app import create_app
 from recognizer.core import Recognizer
 from recognizer.learning import save_learned
+from common.frames import (ArrayFrameSource, HttpSnapshotFrameSource,
+                           MjpegStreamFrameSource, WebcamFrameSource)
 
 
 def _client(fake_embedder, reference):
@@ -156,3 +158,45 @@ def test_startup_skips_dim_mismatch_learned_file(tmp_path):
     assert snap["learned"]["committed"] == 0
     assert snap["learned"]["gallery_size"] == 4  # base only, no learned
     assert snap["learned"]["metric"] == 0.0  # stale model must not surface
+
+
+def _app_with_config(fake_embedder, reference, config):
+    rec = Recognizer(fake_embedder, reference, threshold=0.35)
+    return create_app(recognizer=rec, config=config, start_loop=False)
+
+
+def test_camera_url_selects_http_snapshot_source(fake_embedder, reference):
+    app = _app_with_config(fake_embedder, reference,
+                           Config(camera_url="http://cam.local/capture",
+                                  camera_http_mode="snapshot"))
+    source = app.state.loop.source
+    assert isinstance(source, HttpSnapshotFrameSource)
+    assert source.url == "http://cam.local/capture"
+
+
+def test_camera_url_stream_mode(fake_embedder, reference):
+    app = _app_with_config(fake_embedder, reference,
+                           Config(camera_url="https://cam.local/stream",
+                                  camera_http_mode="stream",
+                                  camera_tls_verify=False,
+                                  camera_auth="user:pass"))
+    source = app.state.loop.source
+    assert isinstance(source, MjpegStreamFrameSource)
+    assert source.tls_verify is False
+    assert source.auth == "user:pass"
+
+
+def test_no_camera_url_defaults_to_webcam(fake_embedder, reference):
+    app = _app_with_config(fake_embedder, reference,
+                           Config(camera_url="", camera_index=3))
+    source = app.state.loop.source
+    assert isinstance(source, WebcamFrameSource)
+    assert source.index == 3
+
+
+def test_injected_frame_source_beats_camera_url(fake_embedder, reference):
+    rec = Recognizer(fake_embedder, reference, threshold=0.35)
+    app = create_app(recognizer=rec, frame_source=ArrayFrameSource([]),
+                     config=Config(camera_url="http://cam.local/capture"),
+                     start_loop=False)
+    assert isinstance(app.state.loop.source, ArrayFrameSource)

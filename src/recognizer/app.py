@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from common.artifact import load_artifact
 from common.config import Config, load_config
 from common.embedder import InsightFaceEmbedder
-from common.frames import FrameSource, WebcamFrameSource
+from common.frames import FrameSource, create_frame_source
 from common.object_detector import YoloObjectDetector
 from recognizer.capture_loop import CaptureLoop
 from recognizer.core import Recognizer
@@ -70,7 +70,16 @@ def create_app(recognizer: Optional[Recognizer] = None,
     # The loop is always built (so /control and /status can report its flags); the
     # background thread only starts when start_loop is set. Initial flags come from
     # config so `make serve` auto-starts and the dashboard can start OFF.
-    source = frame_source or WebcamFrameSource(index=config.camera_index)
+    if frame_source is not None:
+        source = frame_source
+    elif config.camera_url:
+        source = create_frame_source(
+            "http", url=config.camera_url, http_mode=config.camera_http_mode,
+            tls_verify=config.camera_tls_verify,
+            tls_ca=config.camera_tls_ca or None,
+            auth=config.camera_auth or None)
+    else:
+        source = create_frame_source("webcam", camera_index=config.camera_index)
     trigger = None
     if config.vlm_enabled:
         trigger = DescribeTrigger(
