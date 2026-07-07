@@ -170,8 +170,13 @@ class MjpegStreamFrameSource(FrameSource):
     Parses parts by their ``Content-Length`` header when present (the ESP32
     always sends it), falling back to scanning for the boundary line.
     Re-iterating reopens the connection — that is how the capture loop
-    reconnects after a drop.
+    reconnects after a drop. Undecodable parts are skipped (transient
+    corruption on a flaky camera shouldn't kill a run), but persistent
+    failure is bounded: after ``_MAX_CONSECUTIVE_BAD`` bad parts in a row a
+    ``RuntimeError`` is raised (lands in the caller's reconnect/backoff path).
     """
+
+    _MAX_CONSECUTIVE_BAD = 5
 
     def __init__(self, url: str, *, max_frames: int | None = None,
                  timeout: float = 5.0, tls_verify: bool = True,
@@ -192,6 +197,7 @@ class MjpegStreamFrameSource(FrameSource):
                               auth=self.auth)
         self._response = response
         count = 0
+        bad = 0
         # at_boundary: the no-Content-Length body scan consumes the next
         # boundary line, so the following part must skip the seek phase.
         at_boundary = False
@@ -209,7 +215,15 @@ class MjpegStreamFrameSource(FrameSource):
                     break
                 frame = self._decode(body)
                 if frame is None:
-                    continue  # transient corrupt JPEG: skip, don't kill the stream
+                    # transient corrupt JPEG: skip, don't kill the stream —
+                    # but bound persistent failure so callers can reconnect.
+                    bad += 1
+                    if bad >= self._MAX_CONSECUTIVE_BAD:
+                        raise RuntimeError(
+                            f"{bad} consecutive undecodable stream parts "
+                            f"from {self.url}")
+                    continue
+                bad = 0
                 count += 1
                 yield frame
         finally:

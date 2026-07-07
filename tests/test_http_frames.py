@@ -54,6 +54,18 @@ class CameraHandler(BaseHTTPRequestHandler):
             self._send_jpeg(b"NOT-A-JPEG")
         elif self.path in ("/stream", "/stream_nolen"):
             self._send_stream(with_length=self.path == "/stream")
+        elif self.path == "/stream_bad":
+            self._send_stream(with_length=True, payloads=(b"NOT-A-JPEG",) * 8)
+        elif self.path == "/stream_badlen":
+            self._send_stream_headers()
+            self.wfile.write(b"\r\n--" + BOUNDARY + b"\r\n")
+            self.wfile.write(b"Content-Length: not-a-number\r\n\r\n")
+            self.wfile.write(FAKE_JPEG_1)
+        elif self.path == "/stream_trunc":
+            self._send_stream_headers()
+            self.wfile.write(b"\r\n--" + BOUNDARY + b"\r\n")
+            self.wfile.write(b"Content-Length: 999\r\n\r\n")
+            self.wfile.write(b"SHORT")
         elif self.path == "/error":
             self.send_response(500)
             self.end_headers()
@@ -68,13 +80,16 @@ class CameraHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _send_stream(self, with_length):
-        # Same part shape as app_httpd.cpp: \r\n--B\r\n headers \r\n\r\n jpeg
+    def _send_stream_headers(self):
         self.send_response(200)
         self.send_header("Content-Type",
                          "multipart/x-mixed-replace;boundary=" + BOUNDARY.decode())
         self.end_headers()
-        for payload in (FAKE_JPEG_1, FAKE_JPEG_2):
+
+    def _send_stream(self, with_length, payloads=(FAKE_JPEG_1, FAKE_JPEG_2)):
+        # Same part shape as app_httpd.cpp: \r\n--B\r\n headers \r\n\r\n jpeg
+        self._send_stream_headers()
+        for payload in payloads:
             self.wfile.write(b"\r\n--" + BOUNDARY + b"\r\n")
             self.wfile.write(b"Content-Type: image/jpeg\r\n")
             if with_length:
@@ -239,3 +254,19 @@ def test_stream_non_multipart_raises(camera_url):
     src = MjpegStreamFrameSource(camera_url + "/capture", decoder=fake_decoder)
     with pytest.raises(RuntimeError, match="not an MJPEG stream"):
         next(iter(src))
+
+
+def test_stream_persistent_undecodable_raises(camera_url):
+    src = MjpegStreamFrameSource(camera_url + "/stream_bad", decoder=fake_decoder)
+    with pytest.raises(RuntimeError, match="consecutive undecodable"):
+        list(src)
+
+
+def test_stream_malformed_content_length_ends_iteration(camera_url):
+    src = MjpegStreamFrameSource(camera_url + "/stream_badlen", decoder=fake_decoder)
+    assert list(src) == []
+
+
+def test_stream_truncated_body_ends_iteration(camera_url):
+    src = MjpegStreamFrameSource(camera_url + "/stream_trunc", decoder=fake_decoder)
+    assert list(src) == []
