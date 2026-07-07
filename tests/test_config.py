@@ -73,9 +73,16 @@ def test_camera_http_env_overrides(monkeypatch):
     monkeypatch.setenv("CAMERA_TLS_CA", "/certs/esp32.pem")
     monkeypatch.setenv("CAMERA_AUTH", "user:pass")
     importlib.reload(cfg)
-    c = cfg.load_config()
-    assert c.camera_url == "https://esp32cam.local/capture"
-    assert c.camera_http_mode == "stream"
-    assert c.camera_tls_verify is False
-    assert c.camera_tls_ca == "/certs/esp32.pem"
-    assert c.camera_auth == "user:pass"
+    try:
+        c = cfg.load_config()
+        assert c.camera_url == "https://esp32cam.local/capture"
+        assert c.camera_http_mode == "stream"
+        assert c.camera_tls_verify is False
+        assert c.camera_tls_ca == "/certs/esp32.pem"
+        assert c.camera_auth == "user:pass"
+    finally:
+        # Restore module defaults so later tests aren't affected by the reload.
+        for k in ("CAMERA_URL", "CAMERA_HTTP_MODE", "CAMERA_TLS_VERIFY",
+                  "CAMERA_TLS_CA", "CAMERA_AUTH"):
+            monkeypatch.delenv(k, raising=False)
+        importlib.reload(cfg)
