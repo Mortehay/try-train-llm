@@ -295,3 +295,32 @@ class MjpegStreamFrameSource(FrameSource):
                 body = b"".join(chunks).rstrip(b"\r\n")
                 return (body or None), True
             chunks.append(line)
+
+
+def create_frame_source(kind: str, *, camera_index: int = 0,
+                        input_dir: str | Path | None = None,
+                        url: str | None = None, http_mode: str = "snapshot",
+                        max_frames: int | None = None, timeout: float = 5.0,
+                        tls_verify: bool = True, tls_ca: str | None = None,
+                        auth: str | None = None,
+                        decoder: Callable[[bytes], np.ndarray | None] | None = None
+                        ) -> FrameSource:
+    """Build a frame source: ``webcam`` | ``dir`` | ``http`` (snapshot or stream)."""
+    if kind == "webcam":
+        return WebcamFrameSource(index=camera_index, max_frames=max_frames)
+    if kind == "dir":
+        if not input_dir:
+            raise ValueError("kind='dir' requires input_dir")
+        return FileFrameSource(input_dir)
+    if kind == "http":
+        if not url:
+            raise ValueError("kind='http' requires url")
+        kwargs = dict(max_frames=max_frames, timeout=timeout,
+                      tls_verify=tls_verify, tls_ca=tls_ca, auth=auth,
+                      decoder=decoder)
+        if http_mode == "snapshot":
+            return HttpSnapshotFrameSource(url, **kwargs)
+        if http_mode == "stream":
+            return MjpegStreamFrameSource(url, **kwargs)
+        raise ValueError(f"unknown http_mode {http_mode!r}")
+    raise ValueError(f"unknown frame source kind {kind!r}")

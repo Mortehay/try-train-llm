@@ -10,7 +10,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from common.frames import HttpSnapshotFrameSource, MjpegStreamFrameSource, _ssl_context
+from common.frames import (FileFrameSource, HttpSnapshotFrameSource,
+                            MjpegStreamFrameSource, WebcamFrameSource,
+                            _ssl_context, create_frame_source)
 from conftest import make_frame
 
 FAKE_JPEG_1 = b"FAKEJPEG-1"
@@ -281,3 +283,51 @@ def test_stream_malformed_content_length_ends_iteration(camera_url):
 def test_stream_truncated_body_ends_iteration(camera_url):
     src = MjpegStreamFrameSource(camera_url + "/stream_trunc", decoder=fake_decoder)
     assert list(src) == []
+
+
+# --- create_frame_source factory -------------------------------------------------
+
+def test_factory_webcam():
+    src = create_frame_source("webcam", camera_index=2, max_frames=5)
+    assert isinstance(src, WebcamFrameSource)
+    assert src.index == 2
+    assert src.max_frames == 5
+
+
+def test_factory_dir(tmp_path):
+    src = create_frame_source("dir", input_dir=tmp_path)
+    assert isinstance(src, FileFrameSource)
+
+
+def test_factory_http_defaults_to_snapshot():
+    src = create_frame_source("http", url="http://cam/capture")
+    assert isinstance(src, HttpSnapshotFrameSource)
+    assert src.url == "http://cam/capture"
+
+
+def test_factory_http_stream_mode():
+    src = create_frame_source("http", url="http://cam/stream", http_mode="stream",
+                              auth="u:p", tls_verify=False)
+    assert isinstance(src, MjpegStreamFrameSource)
+    assert src.auth == "u:p"
+    assert src.tls_verify is False
+
+
+def test_factory_rejects_unknown_kind():
+    with pytest.raises(ValueError, match="unknown frame source kind"):
+        create_frame_source("carrier-pigeon")
+
+
+def test_factory_http_requires_url():
+    with pytest.raises(ValueError, match="requires url"):
+        create_frame_source("http")
+
+
+def test_factory_dir_requires_input_dir():
+    with pytest.raises(ValueError, match="requires input_dir"):
+        create_frame_source("dir")
+
+
+def test_factory_rejects_unknown_http_mode():
+    with pytest.raises(ValueError, match="unknown http_mode"):
+        create_frame_source("http", url="http://cam/x", http_mode="udp")
