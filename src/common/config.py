@@ -45,6 +45,14 @@ class Config:
     # Capture
     camera_index: int = _int("CAMERA_INDEX", 0)
     fps: float = _float("CAPTURE_FPS", 2.0)
+    # External HTTP camera (ESP32-CAM). camera_url is the FULL endpoint URL
+    # (e.g. https://esp32cam.local/capture or http://192.168.1.50/stream);
+    # empty -> local webcam. camera_http_mode says how the response is consumed.
+    camera_url: str = os.environ.get("CAMERA_URL", "")
+    camera_http_mode: str = os.environ.get("CAMERA_HTTP_MODE", "snapshot")
+    camera_tls_verify: bool = _bool("CAMERA_TLS_VERIFY", True)
+    camera_tls_ca: str = os.environ.get("CAMERA_TLS_CA", "")
+    camera_auth: str = os.environ.get("CAMERA_AUTH", "")
 
     # Runtime capture/recognition auto-start. The dashboard sets these to 0 so the
     # UI toggles start OFF; `make serve` leaves them on.

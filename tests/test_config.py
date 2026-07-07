@@ -49,3 +49,33 @@ def test_detect_autostart_defaults_false_and_reads_env(monkeypatch):
     assert config.Config().detect_autostart is True
     monkeypatch.delenv("DETECT_AUTOSTART", raising=False)
     importlib.reload(config)
+
+
+def test_camera_http_defaults(monkeypatch):
+    for k in ("CAMERA_URL", "CAMERA_HTTP_MODE", "CAMERA_TLS_VERIFY",
+              "CAMERA_TLS_CA", "CAMERA_AUTH"):
+        monkeypatch.delenv(k, raising=False)
+    import common.config as cfg
+    importlib.reload(cfg)
+    c = cfg.load_config()
+    assert c.camera_url == ""
+    assert c.camera_http_mode == "snapshot"
+    assert c.camera_tls_verify is True
+    assert c.camera_tls_ca == ""
+    assert c.camera_auth == ""
+
+
+def test_camera_http_env_overrides(monkeypatch):
+    import common.config as cfg
+    monkeypatch.setenv("CAMERA_URL", "https://esp32cam.local/capture")
+    monkeypatch.setenv("CAMERA_HTTP_MODE", "stream")
+    monkeypatch.setenv("CAMERA_TLS_VERIFY", "0")
+    monkeypatch.setenv("CAMERA_TLS_CA", "/certs/esp32.pem")
+    monkeypatch.setenv("CAMERA_AUTH", "user:pass")
+    importlib.reload(cfg)
+    c = cfg.load_config()
+    assert c.camera_url == "https://esp32cam.local/capture"
+    assert c.camera_http_mode == "stream"
+    assert c.camera_tls_verify is False
+    assert c.camera_tls_ca == "/certs/esp32.pem"
+    assert c.camera_auth == "user:pass"
