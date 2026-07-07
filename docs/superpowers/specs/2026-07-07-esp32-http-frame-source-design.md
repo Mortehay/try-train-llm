@@ -4,11 +4,12 @@ Design spec · 2026-07-07 · Status: approved (pending implementation plan)
 
 ## Context
 
-The recognizer, enroll, and eval pipelines all consume frames through the
-`FrameSource` interface in `src/common/frames.py` (`ArrayFrameSource`,
-`FileFrameSource`, `WebcamFrameSource`). Today the only live source is the local
-V4L2 webcam, selected by `CAMERA_INDEX` (recognizer) or `--source webcam`
-(enroll/eval).
+The recognizer and enroll pipelines consume frames through the `FrameSource`
+interface in `src/common/frames.py` (`ArrayFrameSource`, `FileFrameSource`,
+`WebcamFrameSource`). Today the only live source is the local V4L2 webcam,
+selected by `CAMERA_INDEX` (recognizer) or `--source webcam` (enroll). Eval does
+not consume frames — it calibrates thresholds from the artifact's stored
+held-out embeddings — so it is out of scope.
 
 A separate project — `~/Arduino/CameraWebServer`, an ESP32-CAM sketch — exposes a
 camera over the network: `/capture` returns a single JPEG, `/stream` returns an
@@ -22,7 +23,7 @@ This feature lets every `FrameSource` consumer use the ESP32-CAM as a live sourc
 
 Add HTTP-based frame sources (snapshot polling and MJPEG streaming) that work over
 plain HTTP and self-signed HTTPS with optional basic auth, selectable via config
-env vars (recognizer) and CLI flags (enroll/eval). No changes to the Arduino side.
+env vars (recognizer) and CLI flags (enroll). No changes to the Arduino side.
 
 ## Non-goals
 
@@ -61,10 +62,13 @@ handles, and it still would not provide MJPEG boundary parsing.
   - connect/read timeout so a dead ESP32 cannot hang a loop.
   Raises `RuntimeError` with the underlying reason on failure.
 - `HttpSnapshotFrameSource(url, *, max_frames=None, timeout=5.0, tls_verify=True,
-  tls_ca=None, auth=None)` — one GET per iteration (the ESP32's `/capture`), body
-  decoded with `cv2.imdecode` (lazy import). Infinite unless `max_frames`; skips
-  frames that fail to decode; raises `RuntimeError` on request failure. `close()`
-  is a no-op (no persistent connection).
+  tls_ca=None, auth=None, decoder=None)` — one GET per iteration (the ESP32's
+  `/capture`), body decoded with `cv2.imdecode` (lazy import) by default;
+  `decoder` (a `bytes -> ndarray | None` callable) is injectable because the
+  test environment has no OpenCV (same lazy-import ethos as `WebcamFrameSource`).
+  Infinite unless `max_frames`; skips frames that fail to decode; raises
+  `RuntimeError` on request failure. `close()` is a no-op (no persistent
+  connection).
 - `MjpegStreamFrameSource(url, ...same kwargs...)` — persistent GET (the ESP32's
   `/stream`); parses `multipart/x-mixed-replace`: boundary taken from the
   `Content-Type` response header, per-part `Content-Length` used when present,
@@ -97,11 +101,11 @@ handles, and it still would not provide MJPEG boundary parsing.
   `kind="http"` with the config's URL/mode/TLS/auth when `camera_url` is set,
   else `kind="webcam"`. The injectable `frame_source` parameter is untouched, so
   tests are unaffected.
-- `src/enroll/__main__.py` and `src/eval/__main__.py` — `--source` gains an
-  `http` choice; new `--camera-url` flag defaulting to `cfg.camera_url`
-  (mode/TLS/auth come from config env vars, not flags, to keep the CLIs small).
-  Source construction goes through `create_frame_source`. The recorded
-  `enroll_source` metadata value carries `"http"` naturally.
+- `src/enroll/__main__.py` — `--source` gains an `http` choice; new
+  `--camera-url` flag defaulting to `cfg.camera_url` (mode/TLS/auth come from
+  config env vars, not flags, to keep the CLI small). Source construction goes
+  through `create_frame_source`. The recorded `enroll_source` metadata value
+  carries `"http"` naturally. Eval is untouched (it consumes no frames).
 
 ## Data flow
 
@@ -124,7 +128,10 @@ boundary onward.
 
 ## Testing
 
-Pytest, no camera/network/ESP32 required:
+Pytest, no camera/network/ESP32 required. The test environment
+(`make test` = `uv run --with pytest --with httpx --with fastapi --with numpy`)
+has **no OpenCV**, so all HTTP-source tests inject a fake decoder mapping canned
+payload bytes to marker frames (the existing `conftest.make_frame` pattern):
 
 - **Local HTTP fixture** — a threaded stdlib `http.server` serving: a canned JPEG
   at `/capture`; a canned two-frame MJPEG multipart body at `/stream` (variants
@@ -149,9 +156,8 @@ Pytest, no camera/network/ESP32 required:
 1. With `CAMERA_URL=http://<esp32>/capture`-style config set (URL, mode, TLS,
    auth as needed), the recognizer's live loop consumes ESP32 frames end-to-end;
    with it unset, behavior is byte-for-byte today's webcam path.
-2. `python -m enroll --source http --camera-url …` and
-   `python -m eval --source http --camera-url …` run against the ESP32 in both
-   `snapshot` and `stream` modes.
+2. `python -m enroll --source http --camera-url …` runs against the ESP32 in
+   both `snapshot` and `stream` modes (mode from `CAMERA_HTTP_MODE`).
 3. Plain HTTP, self-signed HTTPS with `CAMERA_TLS_CA=cert.pem`, and
    `CAMERA_TLS_VERIFY=0` all work; `CAMERA_AUTH` sends basic auth.
 4. Unplugging the ESP32 mid-run makes the recognizer log
