@@ -121,8 +121,12 @@ class HttpSnapshotFrameSource(FrameSource):
 
     ``decoder`` is injectable so tests run without OpenCV. Infinite unless
     ``max_frames``; undecodable bodies are skipped (transient corruption on a
-    flaky camera shouldn't kill a run).
+    flaky camera shouldn't kill a run), but persistent failure is bounded:
+    after ``_MAX_CONSECUTIVE_BAD`` bad bodies in a row a ``RuntimeError`` is
+    raised (lands in the caller's reconnect/backoff path).
     """
+
+    _MAX_CONSECUTIVE_BAD = 5
 
     def __init__(self, url: str, *, max_frames: int | None = None,
                  timeout: float = 5.0, tls_verify: bool = True,
@@ -138,6 +142,7 @@ class HttpSnapshotFrameSource(FrameSource):
 
     def __iter__(self) -> Iterator[np.ndarray]:
         count = 0
+        bad = 0
         while self.max_frames is None or count < self.max_frames:
             response = _open_http(self.url, timeout=self.timeout,
                                   tls_verify=self.tls_verify,
@@ -148,6 +153,12 @@ class HttpSnapshotFrameSource(FrameSource):
                 response.close()
             frame = self._decode(body)
             if frame is None:
+                bad += 1
+                if bad >= self._MAX_CONSECUTIVE_BAD:
+                    raise RuntimeError(
+                        f"{bad} consecutive undecodable snapshot bodies "
+                        f"from {self.url}")
                 continue
+            bad = 0
             count += 1
             yield frame

@@ -50,6 +50,8 @@ class CameraHandler(BaseHTTPRequestHandler):
         elif self.path == "/capture_flaky":
             type(self).flaky_count += 1
             self._send_jpeg(b"NOT-A-JPEG" if self.flaky_count == 1 else FAKE_JPEG_1)
+        elif self.path == "/capture_bad":
+            self._send_jpeg(b"NOT-A-JPEG")
         elif self.path in ("/stream", "/stream_nolen"):
             self._send_stream(with_length=self.path == "/stream")
         elif self.path == "/error":
@@ -134,6 +136,12 @@ def test_snapshot_skips_undecodable_body(camera_url):
     frames = list(src)
     assert len(frames) == 1
     assert int(frames[0][0, 0, 0]) == 1  # bad body skipped, good one delivered
+
+
+def test_snapshot_persistent_undecodable_raises(camera_url):
+    src = HttpSnapshotFrameSource(camera_url + "/capture_bad", decoder=fake_decoder)
+    with pytest.raises(RuntimeError, match="consecutive undecodable"):
+        list(src)
 
 
 def test_snapshot_http_error_raises(camera_url):
