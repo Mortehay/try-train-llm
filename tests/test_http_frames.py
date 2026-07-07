@@ -105,8 +105,19 @@ class AuthCameraHandler(CameraHandler):
     auth_required = True
 
 
+class QuietThreadingHTTPServer(ThreadingHTTPServer):
+    """Suppress tracebacks for expected mid-stream client disconnects."""
+
+    def handle_error(self, request, client_address):
+        import sys
+        exc = sys.exception()
+        if isinstance(exc, (BrokenPipeError, ConnectionResetError)):
+            return
+        super().handle_error(request, client_address)
+
+
 def _serve(handler_cls):
-    server = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
+    server = QuietThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
