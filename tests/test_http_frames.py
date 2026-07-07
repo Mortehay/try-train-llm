@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from common.frames import HttpSnapshotFrameSource, _ssl_context
+from common.frames import HttpSnapshotFrameSource, MjpegStreamFrameSource, _ssl_context
 from conftest import make_frame
 
 FAKE_JPEG_1 = b"FAKEJPEG-1"
@@ -194,3 +194,48 @@ def test_ssl_context_pins_ca(monkeypatch):
     monkeypatch.setattr(ssl, "create_default_context", fake_create)
     _ssl_context(tls_verify=True, tls_ca="/certs/esp32.pem")
     assert recorded["cafile"] == "/certs/esp32.pem"
+
+
+# --- MjpegStreamFrameSource ----------------------------------------------------
+
+def test_stream_yields_frames_with_content_length(camera_url):
+    src = MjpegStreamFrameSource(camera_url + "/stream", decoder=fake_decoder)
+    frames = list(src)
+    assert [int(f[0, 0, 0]) for f in frames] == [1, 2]
+
+
+def test_stream_yields_frames_without_content_length(camera_url):
+    src = MjpegStreamFrameSource(camera_url + "/stream_nolen", decoder=fake_decoder)
+    frames = list(src)
+    assert [int(f[0, 0, 0]) for f in frames] == [1, 2]
+
+
+def test_stream_respects_max_frames(camera_url):
+    src = MjpegStreamFrameSource(camera_url + "/stream", max_frames=1,
+                                 decoder=fake_decoder)
+    assert len(list(src)) == 1
+
+
+def test_stream_close_releases_connection(camera_url):
+    src = MjpegStreamFrameSource(camera_url + "/stream", decoder=fake_decoder)
+    list(src)
+    assert src._response is None
+
+
+def test_stream_is_reiterable(camera_url):
+    src = MjpegStreamFrameSource(camera_url + "/stream", decoder=fake_decoder)
+    assert len(list(src)) == 2
+    assert len(list(src)) == 2  # reconnects on re-iteration
+
+
+def test_stream_unreachable_raises():
+    src = MjpegStreamFrameSource("http://127.0.0.1:9/stream", timeout=0.2,
+                                 decoder=fake_decoder)
+    with pytest.raises(RuntimeError):
+        next(iter(src))
+
+
+def test_stream_non_multipart_raises(camera_url):
+    src = MjpegStreamFrameSource(camera_url + "/capture", decoder=fake_decoder)
+    with pytest.raises(RuntimeError, match="not an MJPEG stream"):
+        next(iter(src))

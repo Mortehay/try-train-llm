@@ -162,3 +162,122 @@ class HttpSnapshotFrameSource(FrameSource):
             bad = 0
             count += 1
             yield frame
+
+
+class MjpegStreamFrameSource(FrameSource):
+    """Read an MJPEG stream (``multipart/x-mixed-replace``), e.g. ESP32-CAM ``/stream``.
+
+    Parses parts by their ``Content-Length`` header when present (the ESP32
+    always sends it), falling back to scanning for the boundary line.
+    Re-iterating reopens the connection — that is how the capture loop
+    reconnects after a drop.
+    """
+
+    def __init__(self, url: str, *, max_frames: int | None = None,
+                 timeout: float = 5.0, tls_verify: bool = True,
+                 tls_ca: str | None = None, auth: str | None = None,
+                 decoder: Callable[[bytes], np.ndarray | None] | None = None):
+        self.url = url
+        self.max_frames = max_frames
+        self.timeout = timeout
+        self.tls_verify = tls_verify
+        self.tls_ca = tls_ca
+        self.auth = auth
+        self._decode = decoder or _decode_jpeg
+        self._response = None
+
+    def __iter__(self) -> Iterator[np.ndarray]:
+        response = _open_http(self.url, timeout=self.timeout,
+                              tls_verify=self.tls_verify, tls_ca=self.tls_ca,
+                              auth=self.auth)
+        self._response = response
+        count = 0
+        # at_boundary: the no-Content-Length body scan consumes the next
+        # boundary line, so the following part must skip the seek phase.
+        at_boundary = False
+        try:
+            marker = b"--" + self._boundary(response)
+            while self.max_frames is None or count < self.max_frames:
+                if not at_boundary and not self._seek_boundary(response, marker):
+                    break  # stream ended
+                at_boundary = False
+                headers = self._read_headers(response)
+                if headers is None:
+                    break
+                body, at_boundary = self._read_body(response, marker, headers)
+                if body is None:
+                    break
+                frame = self._decode(body)
+                if frame is None:
+                    continue  # transient corrupt JPEG: skip, don't kill the stream
+                count += 1
+                yield frame
+        finally:
+            self.close()
+
+    def close(self) -> None:
+        if self._response is not None:
+            try:
+                self._response.close()
+            except Exception:
+                pass
+            self._response = None
+
+    @staticmethod
+    def _boundary(response) -> bytes:
+        content_type = response.headers.get("Content-Type", "")
+        for token in content_type.split(";"):
+            token = token.strip()
+            if token.startswith("boundary="):
+                return token[len("boundary="):].strip('"').encode()
+        raise RuntimeError(f"not an MJPEG stream (Content-Type: {content_type!r})")
+
+    @staticmethod
+    def _seek_boundary(response, marker: bytes) -> bool:
+        while True:
+            line = response.readline()
+            if not line:
+                return False  # stream ended
+            if line.strip().startswith(marker):
+                return True
+
+    @staticmethod
+    def _read_headers(response) -> dict[bytes, bytes] | None:
+        headers: dict[bytes, bytes] = {}
+        while True:
+            line = response.readline()
+            if not line:
+                return None  # stream ended mid-part
+            stripped = line.strip()
+            if not stripped:
+                return headers
+            key, _, value = stripped.partition(b":")
+            headers[key.strip().lower()] = value.strip()
+
+    @staticmethod
+    def _read_body(response, marker: bytes,
+                   headers: dict[bytes, bytes]) -> tuple[bytes | None, bool]:
+        """Return (jpeg bytes, next-boundary-already-consumed); (None, _) at stream end."""
+        length = headers.get(b"content-length")
+        if length is not None:
+            try:
+                n = int(length)
+            except ValueError:
+                return None, False
+            body = b""
+            while len(body) < n:
+                chunk = response.read(n - len(body))
+                if not chunk:
+                    return None, False  # truncated stream
+                body += chunk
+            return body, False
+        chunks: list[bytes] = []
+        while True:
+            line = response.readline()
+            if not line:  # stream ended: final part had no trailing boundary
+                body = b"".join(chunks).rstrip(b"\r\n")
+                return (body or None), False
+            if line.strip().startswith(marker):
+                body = b"".join(chunks).rstrip(b"\r\n")
+                return (body or None), True
+            chunks.append(line)
