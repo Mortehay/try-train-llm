@@ -121,7 +121,9 @@ boundary onward.
   retry/backoff, exactly like an unplugged webcam. Stream mode reconnects by
   being re-iterated after `close()`, which the loop already does.
 - Undecodable JPEG bodies are skipped, not fatal (transient corruption on a flaky
-  ESP32 shouldn't kill a run).
+  ESP32 shouldn't kill a run) — but bounded: after 5 *consecutive* undecodable
+  bodies/parts the source raises `RuntimeError` so a persistently broken camera
+  surfaces in the reconnect path instead of spinning forever (added at review).
 - Timeouts bound every network read so loops never hang on a silent device.
 - Enroll/eval: a failing source surfaces the `RuntimeError` to the CLI (current
   fail-fast behavior, unchanged).
@@ -170,8 +172,15 @@ payload bytes to marker frames (the existing `conftest.make_frame` pattern):
   nonstandard boundaries. Mitigated by testing against the exact part format
   `app_httpd.cpp` emits (it sends `Content-Length` per part) plus a
   no-Content-Length variant for safety.
-- **Stream mode discards frames:** the ESP32 streams at ~20–30 FPS while the
-  loop samples at 1–2 FPS; the source yields every frame and the loop's pacing
-  drops the rest, which wastes some LAN bandwidth. Accepted — snapshot mode is
-  the default and avoids this entirely.
+- **Stream mode delivers delayed frames at low sampling rates:** the ESP32
+  streams at ~20–30 FPS; the parser reads parts sequentially and the loop's
+  1–2 FPS pacing does not skip the backlog — TCP backpressure throttles the
+  device to the consumer's rate and each yielded frame lags live reality by
+  the in-flight buffered frames (potentially seconds). Stream mode is only
+  live when `CAPTURE_FPS` roughly matches the stream rate. Accepted — snapshot
+  mode is the default and avoids this entirely (each GET returns a fresh frame).
+- **Credentials belong in `CAMERA_AUTH`, never in the URL:** the source URL
+  appears in `RuntimeError` messages and capture-loop warning logs; a
+  `user:pass@host` URL would leak credentials into logs. `CAMERA_AUTH` is
+  never logged.
 - None blocking.
