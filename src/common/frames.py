@@ -7,8 +7,11 @@ in-memory arrays or image files in tests (no camera required).
 """
 from __future__ import annotations
 
+import base64
+import ssl
+import urllib.request
 from pathlib import Path
-from typing import Iterable, Iterator, List
+from typing import Callable, Iterable, Iterator, List
 
 import numpy as np
 
@@ -78,3 +81,73 @@ class WebcamFrameSource(FrameSource):
         if self._cap is not None:
             self._cap.release()
             self._cap = None
+
+
+def _decode_jpeg(data: bytes) -> np.ndarray | None:
+    """Default decoder: JPEG bytes -> BGR array, None if undecodable."""
+    import cv2  # lazy: keep tests free of the OpenCV dependency
+
+    return cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
+
+
+def _ssl_context(*, tls_verify: bool, tls_ca: str | None) -> ssl.SSLContext:
+    """TLS for the HTTP camera: pin its self-signed cert (tls_ca) or skip verification."""
+    if tls_ca:
+        return ssl.create_default_context(cafile=tls_ca)
+    context = ssl.create_default_context()
+    if not tls_verify:
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    return context
+
+
+def _open_http(url: str, *, timeout: float, tls_verify: bool,
+               tls_ca: str | None, auth: str | None):
+    """GET ``url`` and return the open response; RuntimeError on any failure."""
+    request = urllib.request.Request(url)
+    if auth:
+        token = base64.b64encode(auth.encode()).decode()
+        request.add_header("Authorization", f"Basic {token}")
+    context = (_ssl_context(tls_verify=tls_verify, tls_ca=tls_ca)
+               if url.lower().startswith("https") else None)
+    try:
+        return urllib.request.urlopen(request, timeout=timeout, context=context)
+    except Exception as exc:
+        raise RuntimeError(f"HTTP camera request failed ({url}): {exc}") from exc
+
+
+class HttpSnapshotFrameSource(FrameSource):
+    """Poll a snapshot URL (e.g. ESP32-CAM ``/capture``): one GET per frame.
+
+    ``decoder`` is injectable so tests run without OpenCV. Infinite unless
+    ``max_frames``; undecodable bodies are skipped (transient corruption on a
+    flaky camera shouldn't kill a run).
+    """
+
+    def __init__(self, url: str, *, max_frames: int | None = None,
+                 timeout: float = 5.0, tls_verify: bool = True,
+                 tls_ca: str | None = None, auth: str | None = None,
+                 decoder: Callable[[bytes], np.ndarray | None] | None = None):
+        self.url = url
+        self.max_frames = max_frames
+        self.timeout = timeout
+        self.tls_verify = tls_verify
+        self.tls_ca = tls_ca
+        self.auth = auth
+        self._decode = decoder or _decode_jpeg
+
+    def __iter__(self) -> Iterator[np.ndarray]:
+        count = 0
+        while self.max_frames is None or count < self.max_frames:
+            response = _open_http(self.url, timeout=self.timeout,
+                                  tls_verify=self.tls_verify,
+                                  tls_ca=self.tls_ca, auth=self.auth)
+            try:
+                body = response.read()
+            finally:
+                response.close()
+            frame = self._decode(body)
+            if frame is None:
+                continue
+            count += 1
+            yield frame

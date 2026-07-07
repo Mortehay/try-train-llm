@@ -1,0 +1,188 @@
+"""HTTP frame sources, tested against a local threaded HTTP server.
+
+The test env has no OpenCV, so every source gets ``fake_decoder``: canned
+payload bytes -> conftest marker frames (1 = FAKE_JPEG_1, 2 = FAKE_JPEG_2).
+"""
+import base64
+import ssl
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+
+from common.frames import HttpSnapshotFrameSource, _ssl_context
+from conftest import make_frame
+
+FAKE_JPEG_1 = b"FAKEJPEG-1"
+FAKE_JPEG_2 = b"FAKEJPEG-2"
+BOUNDARY = b"123456789000000000000987654321"
+
+
+def fake_decoder(data):
+    if data == FAKE_JPEG_1:
+        return make_frame(1)
+    if data == FAKE_JPEG_2:
+        return make_frame(2)
+    return None
+
+
+class CameraHandler(BaseHTTPRequestHandler):
+    """Mimics the ESP32-CAM endpoints: /capture (JPEG), /stream (MJPEG)."""
+
+    auth_required = False
+    flaky_count = 0  # /capture_flaky: first response undecodable, then good
+
+    def log_message(self, *args):  # silence per-request stderr noise
+        pass
+
+    def _authorized(self):
+        if not self.auth_required:
+            return True
+        expected = "Basic " + base64.b64encode(b"user:pass").decode()
+        return self.headers.get("Authorization") == expected
+
+    def do_GET(self):
+        if not self._authorized():
+            self.send_response(401)
+            self.end_headers()
+        elif self.path == "/capture":
+            self._send_jpeg(FAKE_JPEG_1)
+        elif self.path == "/capture_flaky":
+            type(self).flaky_count += 1
+            self._send_jpeg(b"NOT-A-JPEG" if self.flaky_count == 1 else FAKE_JPEG_1)
+        elif self.path in ("/stream", "/stream_nolen"):
+            self._send_stream(with_length=self.path == "/stream")
+        elif self.path == "/error":
+            self.send_response(500)
+            self.end_headers()
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    def _send_jpeg(self, body):
+        self.send_response(200)
+        self.send_header("Content-Type", "image/jpeg")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_stream(self, with_length):
+        # Same part shape as app_httpd.cpp: \r\n--B\r\n headers \r\n\r\n jpeg
+        self.send_response(200)
+        self.send_header("Content-Type",
+                         "multipart/x-mixed-replace;boundary=" + BOUNDARY.decode())
+        self.end_headers()
+        for payload in (FAKE_JPEG_1, FAKE_JPEG_2):
+            self.wfile.write(b"\r\n--" + BOUNDARY + b"\r\n")
+            self.wfile.write(b"Content-Type: image/jpeg\r\n")
+            if with_length:
+                self.wfile.write(b"Content-Length: %d\r\n" % len(payload))
+            self.wfile.write(b"\r\n")
+            self.wfile.write(payload)
+            if not with_length:
+                self.wfile.write(b"\r\n")
+        self.wfile.write(b"\r\n--" + BOUNDARY + b"--\r\n")
+
+
+class AuthCameraHandler(CameraHandler):
+    auth_required = True
+
+
+def _serve(handler_cls):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+@pytest.fixture
+def camera_url():
+    CameraHandler.flaky_count = 0
+    server = _serve(CameraHandler)
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture
+def auth_camera_url():
+    server = _serve(AuthCameraHandler)
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+    server.server_close()
+
+
+# --- HttpSnapshotFrameSource -------------------------------------------------
+
+def test_snapshot_yields_frames(camera_url):
+    src = HttpSnapshotFrameSource(camera_url + "/capture", max_frames=3,
+                                  decoder=fake_decoder)
+    frames = list(src)
+    assert len(frames) == 3
+    assert all(int(f[0, 0, 0]) == 1 for f in frames)
+
+
+def test_snapshot_is_reiterable(camera_url):
+    src = HttpSnapshotFrameSource(camera_url + "/capture", max_frames=1,
+                                  decoder=fake_decoder)
+    assert len(list(src)) == 1
+    assert len(list(src)) == 1  # second pass still works
+
+
+def test_snapshot_skips_undecodable_body(camera_url):
+    src = HttpSnapshotFrameSource(camera_url + "/capture_flaky", max_frames=1,
+                                  decoder=fake_decoder)
+    frames = list(src)
+    assert len(frames) == 1
+    assert int(frames[0][0, 0, 0]) == 1  # bad body skipped, good one delivered
+
+
+def test_snapshot_http_error_raises(camera_url):
+    src = HttpSnapshotFrameSource(camera_url + "/error", decoder=fake_decoder)
+    with pytest.raises(RuntimeError, match="500"):
+        next(iter(src))
+
+
+def test_snapshot_unreachable_raises():
+    src = HttpSnapshotFrameSource("http://127.0.0.1:9/capture", timeout=0.2,
+                                  decoder=fake_decoder)
+    with pytest.raises(RuntimeError):
+        next(iter(src))
+
+
+def test_snapshot_sends_basic_auth(auth_camera_url):
+    src = HttpSnapshotFrameSource(auth_camera_url + "/capture", max_frames=1,
+                                  auth="user:pass", decoder=fake_decoder)
+    assert len(list(src)) == 1
+
+
+def test_snapshot_missing_auth_rejected(auth_camera_url):
+    src = HttpSnapshotFrameSource(auth_camera_url + "/capture", max_frames=1,
+                                  decoder=fake_decoder)
+    with pytest.raises(RuntimeError, match="401"):
+        list(src)
+
+
+# --- TLS context construction (no live TLS server needed) ---------------------
+
+def test_ssl_context_default_verifies():
+    ctx = _ssl_context(tls_verify=True, tls_ca=None)
+    assert ctx.verify_mode == ssl.CERT_REQUIRED
+    assert ctx.check_hostname is True
+
+
+def test_ssl_context_verify_disabled():
+    ctx = _ssl_context(tls_verify=False, tls_ca=None)
+    assert ctx.verify_mode == ssl.CERT_NONE
+    assert ctx.check_hostname is False
+
+
+def test_ssl_context_pins_ca(monkeypatch):
+    recorded = {}
+
+    def fake_create(cafile=None):
+        recorded["cafile"] = cafile
+        return ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+
+    monkeypatch.setattr(ssl, "create_default_context", fake_create)
+    _ssl_context(tls_verify=True, tls_ca="/certs/esp32.pem")
+    assert recorded["cafile"] == "/certs/esp32.pem"
